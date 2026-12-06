@@ -1,3 +1,4 @@
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import { ArrowDownRight, Eye, Radar, ShieldAlert } from 'lucide-react';
 import { EmergencyRecoveryAssistant } from './components/EmergencyRecoveryAssistant';
 import { Header } from './components/Header';
@@ -133,6 +134,7 @@ export function App() {
   return (
     <LanguageProvider>
       <AppShell />
+      <SpeedInsights />
     </LanguageProvider>
   );
 }
