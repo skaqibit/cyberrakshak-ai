@@ -3,6 +3,7 @@ import {
   HealthCheckResponseSchema,
   type HealthCheckResponse,
 } from '@cyberrakshak/shared';
+import { buildApiUrl } from '../services/api';
 
 export type HealthConnectionState = 'loading' | 'connected' | 'error';
 
@@ -11,14 +12,6 @@ export interface UseHealthCheckResult {
   data: HealthCheckResponse | null;
   errorMessage: string | null;
   refresh: () => void;
-}
-
-function getHealthEndpoint(): string {
-  const configuredBase = import.meta.env.VITE_API_BASE_URL?.trim();
-  if (configuredBase) {
-    return `${configuredBase.replace(/\/+$/, '')}/api/health`;
-  }
-  return '/api/health';
 }
 
 export function useHealthCheck(): UseHealthCheckResult {
@@ -40,7 +33,7 @@ export function useHealthCheck(): UseHealthCheckResult {
       setErrorMessage(null);
 
       try {
-        const response = await fetch(getHealthEndpoint(), {
+        const response = await fetch(buildApiUrl('/api/health'), {
           method: 'GET',
           headers: { Accept: 'application/json' },
           signal: controller.signal,

@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  CheckCircle2,
   Image as ImageIcon,
   Layers,
   Link2,
@@ -8,6 +9,7 @@ import {
   RotateCcw,
   Shield,
   ShieldAlert,
+  Sparkles,
   Trash2,
   Upload,
   type LucideIcon,
@@ -20,18 +22,20 @@ import {
   type ChangeEvent,
   type DragEvent,
   type FormEvent,
+  type KeyboardEvent,
 } from 'react';
 import {
-  SUPPORTED_LANGUAGES,
-  THREAT_CHANNELS,
-  USER_EXPOSURE_SITUATIONS,
+  UI_LANGUAGES,
+  getLocalizedThreatChannels,
+  getLocalizedUserSituations,
   type AllowedScreenshotMimeType,
   type AnalysisMode,
   type MultimodalAnalysisRequest,
-  type SupportedLanguage,
+  type UiLanguage,
   type UnifiedThreatReport,
   type UserExposureSituation,
 } from '@cyberrakshak/shared';
+import { useLanguage } from '../context/languageStore';
 import { submitMultimodalAnalysis } from '../services/api';
 import { UnifiedThreatReportCard } from './UnifiedThreatReportCard';
 
@@ -55,6 +59,8 @@ const SAMPLE_PHISHING_SMS =
 
 const SAMPLE_SUSPICIOUS_URL =
   'https://paypa1-account-verification.example.com/auth/confirm?session=urgent';
+
+const SAMPLE_BENIGN_URL = 'https://example.com/login';
 
 function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -84,12 +90,12 @@ interface SelectedScreenshotState {
 }
 
 export function ThreatWorkbench() {
+  const { language, setLanguage, t } = useLanguage();
   const [activeMode, setActiveMode] = useState<AnalysisMode>('combined');
   const [messageText, setMessageText] = useState('');
   const [urlInput, setUrlInput] = useState('');
   const [situation, setSituation] =
     useState<UserExposureSituation>('received_only');
-  const [language, setLanguage] = useState<SupportedLanguage>('en');
   const [contextNotes, setContextNotes] = useState('');
   const [screenshotFile, setScreenshotFile] =
     useState<SelectedScreenshotState | null>(null);
@@ -106,8 +112,20 @@ export function ThreatWorkbench() {
   const situationHelpId = useId();
   const languageSelectId = useId();
   const notesInputId = useId();
+  const errorAlertId = useId();
+  const tabIdPrefix = useId();
+  const panelId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const tabRefs = useRef<Record<AnalysisMode, HTMLButtonElement | null>>({
+    combined: null,
+    text: null,
+    screenshot: null,
+    url: null,
+  });
   const activeObjectUrlRef = useRef<string | null>(null);
+
+  const localizedChannels = getLocalizedThreatChannels(language);
+  const localizedSituations = getLocalizedUserSituations(language);
 
   // Revoke any active object URL cleanly on unmount
   useEffect(() => {
@@ -135,12 +153,42 @@ export function ThreatWorkbench() {
     setErrorMessage(null);
   }
 
+  function handleTabKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    currentIndex: number
+  ): void {
+    const total = localizedChannels.length;
+    let nextIndex: number | null = null;
+
+    if (event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % total;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + total) % total;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = total - 1;
+    }
+
+    if (nextIndex === null) {
+      return;
+    }
+
+    const nextChannel = localizedChannels[nextIndex];
+    if (!nextChannel) {
+      return;
+    }
+
+    event.preventDefault();
+    handleModeSelect(nextChannel.id);
+    tabRefs.current[nextChannel.id]?.focus();
+  }
+
   function handleClearAll(): void {
     setMessageText('');
     setUrlInput('');
     setContextNotes('');
     setSituation('received_only');
-    setLanguage('en');
     setErrorMessage(null);
     setReport(null);
     clearScreenshot();
@@ -150,9 +198,7 @@ export function ThreatWorkbench() {
     setErrorMessage(null);
 
     if (!ALLOWED_IMAGE_TYPES.includes(file.type as AllowedScreenshotMimeType)) {
-      setErrorMessage(
-        'Unsupported file type. Please upload a PNG, JPEG, or WebP screenshot.'
-      );
+      setErrorMessage(t.workbench.errors.unsupportedFileType);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -160,9 +206,7 @@ export function ThreatWorkbench() {
     }
 
     if (file.size === 0 || file.size > MAX_FILE_BYTES) {
-      setErrorMessage(
-        'Screenshot must be non-empty and 4 MB or smaller.'
-      );
+      setErrorMessage(t.workbench.errors.invalidFileSize);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -186,7 +230,7 @@ export function ThreatWorkbench() {
       });
     } catch (err: unknown) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Unable to read screenshot file.'
+        err instanceof Error ? err.message : t.workbench.errors.unreadableFile
       );
     }
   }
@@ -233,21 +277,19 @@ export function ThreatWorkbench() {
     const activeScreenshot = includeScreenshot ? screenshotFile : null;
 
     if (activeMode === 'text' && !trimmedText) {
-      setErrorMessage('Please paste the suspicious message text to analyze.');
+      setErrorMessage(t.workbench.errors.missingText);
       return;
     }
     if (activeMode === 'url' && !trimmedUrl) {
-      setErrorMessage('Please enter a suspicious URL to inspect.');
+      setErrorMessage(t.workbench.errors.missingUrl);
       return;
     }
     if (activeMode === 'screenshot' && !activeScreenshot) {
-      setErrorMessage('Please upload a PNG, JPEG, or WebP screenshot.');
+      setErrorMessage(t.workbench.errors.missingScreenshot);
       return;
     }
     if (!trimmedText && !trimmedUrl && !activeScreenshot) {
-      setErrorMessage(
-        'Provide at least one input (suspicious text, screenshot, or URL) to analyze.'
-      );
+      setErrorMessage(t.workbench.errors.missingAnyInput);
       return;
     }
 
@@ -280,7 +322,7 @@ export function ThreatWorkbench() {
       setErrorMessage(
         err instanceof Error
           ? err.message
-          : 'Unable to complete multimodal threat analysis.'
+          : t.workbench.errors.analysisFailed
       );
     } finally {
       setSubmitting(false);
@@ -288,40 +330,59 @@ export function ThreatWorkbench() {
   }
 
   const activeDescriptor =
-    THREAT_CHANNELS.find((channel) => channel.id === activeMode) ??
-    THREAT_CHANNELS[0]!;
+    localizedChannels.find((channel) => channel.id === activeMode) ??
+    localizedChannels[0]!;
 
   const activeSituation =
-    USER_EXPOSURE_SITUATIONS.find((item) => item.id === situation) ??
-    USER_EXPOSURE_SITUATIONS[0]!;
+    localizedSituations.find((item) => item.id === situation) ??
+    localizedSituations[0]!;
 
   const showTextField = activeMode === 'combined' || activeMode === 'text';
   const showScreenshotField =
     activeMode === 'combined' || activeMode === 'screenshot';
   const showUrlField = activeMode === 'combined' || activeMode === 'url';
 
+  const hasTextReady = messageText.trim().length > 0;
+  const hasUrlReady = urlInput.trim().length > 0;
+  const hasScreenshotReady = screenshotFile !== null;
+  const readyChannelCount =
+    Number(hasTextReady) + Number(hasUrlReady) + Number(hasScreenshotReady);
+
   return (
     <section aria-labelledby="workbench-heading" className="space-y-6">
-      <div className="rounded-2xl border border-cyan-500/20 bg-navy-900/85 p-6 shadow-xl shadow-black/35">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-2xl border border-cyan-500/20 bg-navy-900/85 p-5 shadow-xl shadow-black/35 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2
-              id="workbench-heading"
-              className="text-lg font-semibold text-slate-100"
-            >
-              Multimodal Threat Scanner
-            </h2>
-            <p className="text-sm text-slate-400">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2
+                id="workbench-heading"
+                className="text-lg font-semibold text-slate-100 sm:text-xl"
+              >
+                {t.workbench.heading}
+              </h2>
+              {readyChannelCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-0.5 text-[11px] font-medium text-cyan-200">
+                  <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>
+                    {readyChannelCount}{' '}
+                    {readyChannelCount === 1
+                      ? t.workbench.inputReadySingular
+                      : t.workbench.inputReadyPlural}
+                  </span>
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-sm text-slate-400">
               {activeDescriptor.summary}
             </p>
           </div>
           <button
             type="button"
             onClick={handleClearAll}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-navy-950/80 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-cyan-400/40 hover:text-slate-100"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700 bg-navy-950/80 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-cyan-400/40 hover:text-slate-100"
           >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Clear / Reset</span>
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t.workbench.clearReset}</span>
           </button>
         </div>
 
@@ -335,301 +396,463 @@ export function ThreatWorkbench() {
             aria-hidden="true"
           />
           <p className="leading-relaxed">
-            <strong className="text-cyan-200">Privacy &amp; Redaction:</strong>{' '}
-            Submitted text, URLs, and screenshots are analyzed server-side via
-            Google Gemini (plus offline local rules). Images are processed in
-            memory with metadata stripped and never stored. Please{' '}
+            <strong className="text-cyan-200">{t.workbench.privacyLead}</strong>{' '}
+            {t.workbench.privacyBeforeBold}{' '}
             <strong className="text-slate-100">
-              redact passwords, OTPs, card/bank numbers, and personal IDs
+              {t.workbench.privacyBold}
             </strong>{' '}
-            before uploading.
+            {t.workbench.privacyAfterBold}
           </p>
         </div>
 
         {/* Mode Tabs */}
         <div
           role="tablist"
-          aria-label="Threat analysis modes"
+          aria-label={t.workbench.modesAria}
           className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4"
         >
-          {THREAT_CHANNELS.map((channel) => {
+          {localizedChannels.map((channel, index) => {
             const Icon = CHANNEL_ICONS[channel.id];
             const selected = activeMode === channel.id;
+            const channelReady =
+              (channel.id === 'text' && hasTextReady) ||
+              (channel.id === 'url' && hasUrlReady) ||
+              (channel.id === 'screenshot' && hasScreenshotReady) ||
+              (channel.id === 'combined' && readyChannelCount > 0);
             return (
               <button
                 key={channel.id}
+                ref={(el) => {
+                  tabRefs.current[channel.id] = el;
+                }}
+                id={`${tabIdPrefix}-tab-${channel.id}`}
                 type="button"
                 role="tab"
                 aria-selected={selected}
+                aria-controls={panelId}
+                tabIndex={selected ? 0 : -1}
                 onClick={() => handleModeSelect(channel.id)}
-                className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-medium transition sm:text-sm ${
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
+                className={`flex min-h-[44px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-medium transition sm:px-3.5 sm:text-sm ${
                   selected
                     ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100 shadow-[0_0_20px_rgba(34,211,238,0.12)]'
                     : 'border-slate-800 bg-navy-950/70 text-slate-300 hover:border-cyan-500/30 hover:text-slate-100'
                 }`}
               >
-                <Icon
-                  className={`h-4 w-4 shrink-0 ${
-                    selected ? 'text-cyan-300' : 'text-slate-400'
-                  }`}
-                  aria-hidden="true"
-                />
-                <span>{channel.shortLabel}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${
+                      selected ? 'text-cyan-300' : 'text-slate-400'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="leading-snug break-words">
+                    {channel.shortLabel}
+                  </span>
+                </span>
+                {channelReady && (
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full bg-cyan-300"
+                    title={t.workbench.evidenceAttached}
+                    aria-label={t.workbench.evidenceAttached}
+                  />
+                )}
               </button>
             );
           })}
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-5">
-          {showTextField && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label
-                  htmlFor={messageInputId}
-                  className="text-xs font-medium text-slate-300"
-                >
-                  Suspicious SMS, WhatsApp, or Email Message
-                  {activeMode === 'combined' && ' (Optional in Combined)'}
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setMessageText(SAMPLE_PHISHING_SMS)}
-                  className="text-xs font-medium text-cyan-300 hover:text-cyan-200"
-                >
-                  Load sample phishing SMS
-                </button>
-              </div>
-              <textarea
-                id={messageInputId}
-                rows={4}
-                value={messageText}
-                onChange={(e) => setMessageText(e.target.value)}
-                placeholder="Paste the suspicious message here. Do not click any links inside it."
-                className="w-full rounded-xl border border-slate-700/90 bg-navy-950/90 p-3.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
-              />
-            </div>
-          )}
-
-          {showUrlField && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label
-                  htmlFor={urlInputId}
-                  className="text-xs font-medium text-slate-300"
-                >
-                  Suspicious URL (Evaluated offline without opening or fetching)
-                  {activeMode === 'combined' && ' (Optional in Combined)'}
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setUrlInput(SAMPLE_SUSPICIOUS_URL)}
-                  className="text-xs font-medium text-cyan-300 hover:text-cyan-200"
-                >
-                  Load sample lookalike URL
-                </button>
-              </div>
-              <input
-                id={urlInputId}
-                type="text"
-                inputMode="url"
-                value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="https://example.com/suspicious-path"
-                className="w-full rounded-xl border border-slate-700/90 bg-navy-950/90 px-3.5 py-2.5 font-mono text-sm text-slate-100 placeholder:font-sans placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
-              />
-            </div>
-          )}
-
-          {showScreenshotField && (
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-300">
-                  Screenshot Upload
-                  {activeMode === 'combined' && ' (Optional in Combined)'}
-                </span>
-                <span className="text-[11px] text-slate-400">
-                  PNG, JPEG, or WebP • Max 4 MB • Single image
-                </span>
-              </div>
-
-              {!screenshotFile ? (
-                <label
-                  htmlFor={fileInputId}
-                  onDragOver={handleDragOver}
-                  onDragLeave={handleDragLeave}
-                  onDrop={(e) => void handleDrop(e)}
-                  className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-7 text-center transition ${
-                    isDragging
-                      ? 'border-cyan-300 bg-cyan-500/10'
-                      : 'border-cyan-500/35 bg-navy-950/70 hover:border-cyan-400/60 hover:bg-navy-950'
-                  }`}
-                >
-                  <Upload
-                    className="h-6 w-6 text-cyan-300"
-                    aria-hidden="true"
-                  />
-                  <span className="text-sm font-medium text-slate-200">
-                    Drag &amp; drop a screenshot here, or click to select
-                  </span>
-                  <span className="text-xs text-slate-400">
-                    Supports WhatsApp, SMS, email, fake job, and payment-request
-                    screenshots
-                  </span>
-                  <input
-                    ref={fileInputRef}
-                    id={fileInputId}
-                    type="file"
-                    aria-label="Upload screenshot image"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={(e) => void handleFileChange(e)}
-                    className="sr-only"
-                  />
-                </label>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-700/90 bg-navy-950/85 p-3.5">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={screenshotFile.objectUrl}
-                      alt="Uploaded screenshot preview"
-                      className="h-16 w-16 rounded-lg border border-slate-700 object-cover"
-                    />
-                    <div>
-                      <p className="text-sm font-medium text-slate-100">
-                        {screenshotFile.name}
-                      </p>
-                      <p className="text-xs text-slate-400">
-                        {screenshotFile.mimeType} • {screenshotFile.sizeKb} KB
-                      </p>
-                    </div>
-                  </div>
+        <div
+          id={panelId}
+          role="tabpanel"
+          aria-labelledby={`${tabIdPrefix}-tab-${activeMode}`}
+          className="mt-5"
+        >
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
+            {showTextField && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor={messageInputId}
+                    className="text-xs font-medium text-slate-300"
+                  >
+                    {t.workbench.textLabel}
+                    {activeMode === 'combined' && t.workbench.optionalInCombined}
+                  </label>
                   <button
                     type="button"
-                    onClick={clearScreenshot}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-rose-400/40 hover:text-rose-200"
+                    onClick={() => setMessageText(SAMPLE_PHISHING_SMS)}
+                    className="min-h-[32px] rounded-md px-2 py-1 text-xs font-medium text-cyan-300 transition hover:bg-cyan-500/10 hover:text-cyan-200"
                   >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Remove image</span>
+                    {t.workbench.loadSampleSms}
                   </button>
                 </div>
-              )}
-            </div>
-          )}
+                <textarea
+                  id={messageInputId}
+                  rows={4}
+                  value={messageText}
+                  onChange={(e) => setMessageText(e.target.value)}
+                  aria-invalid={Boolean(
+                    errorMessage && activeMode === 'text' && !hasTextReady
+                  )}
+                  aria-describedby={errorMessage ? errorAlertId : undefined}
+                  placeholder={t.workbench.textPlaceholder}
+                  className="w-full rounded-xl border border-slate-700/90 bg-navy-950/90 p-3.5 text-sm leading-relaxed text-slate-100 placeholder:text-slate-400/80 focus:border-cyan-400 focus:outline-none"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                  <span>{t.workbench.textHint}</span>
+                  <span
+                    className={
+                      messageText.length > 7500
+                        ? 'font-medium text-amber-300'
+                        : 'text-slate-400'
+                    }
+                  >
+                    {messageText.length.toLocaleString()}{' '}
+                    {t.workbench.charactersLabel}
+                  </span>
+                </div>
+              </div>
+            )}
 
-          {/* Context Selectors: User Situation + Language */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {showUrlField && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor={urlInputId}
+                    className="text-xs font-medium text-slate-300"
+                  >
+                    {t.workbench.urlLabel}
+                    {activeMode === 'combined' && t.workbench.optionalInCombined}
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setUrlInput(SAMPLE_BENIGN_URL)}
+                      className="min-h-[32px] rounded-md px-2 py-1 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-slate-100"
+                    >
+                      {t.workbench.loadSafeUrl}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUrlInput(SAMPLE_SUSPICIOUS_URL)}
+                      className="min-h-[32px] rounded-md px-2 py-1 text-xs font-medium text-cyan-300 transition hover:bg-cyan-500/10 hover:text-cyan-200"
+                    >
+                      {t.workbench.loadLookalikeUrl}
+                    </button>
+                  </div>
+                </div>
+                <input
+                  id={urlInputId}
+                  type="text"
+                  inputMode="url"
+                  value={urlInput}
+                  onChange={(e) => setUrlInput(e.target.value)}
+                  aria-invalid={Boolean(
+                    errorMessage && activeMode === 'url' && !hasUrlReady
+                  )}
+                  aria-describedby={errorMessage ? errorAlertId : undefined}
+                  placeholder={t.workbench.urlPlaceholder}
+                  className="w-full rounded-xl border border-slate-700/90 bg-navy-950/90 px-3.5 py-2.5 font-mono text-sm text-slate-100 placeholder:font-sans placeholder:text-slate-400/80 focus:border-cyan-400 focus:outline-none"
+                />
+                <p className="text-[11px] text-slate-400">
+                  {t.workbench.urlHint}
+                </p>
+              </div>
+            )}
+
+            {showScreenshotField && (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-300">
+                    {t.workbench.screenshotLabel}
+                    {activeMode === 'combined' && t.workbench.optionalInCombined}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                    <span className="rounded border border-slate-700 bg-navy-950 px-1.5 py-0.5 font-mono text-[10px]">
+                      PNG
+                    </span>
+                    <span className="rounded border border-slate-700 bg-navy-950 px-1.5 py-0.5 font-mono text-[10px]">
+                      JPEG
+                    </span>
+                    <span className="rounded border border-slate-700 bg-navy-950 px-1.5 py-0.5 font-mono text-[10px]">
+                      WebP
+                    </span>
+                    <span>{t.workbench.maxFileBadge}</span>
+                  </div>
+                </div>
+
+                <input
+                  ref={fileInputRef}
+                  id={fileInputId}
+                  type="file"
+                  aria-label={t.workbench.uploadAriaLabel}
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => void handleFileChange(e)}
+                  className="peer sr-only"
+                />
+
+                {!screenshotFile ? (
+                  <label
+                    htmlFor={fileInputId}
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={(e) => void handleDrop(e)}
+                    className={`flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed px-4 py-8 text-center transition peer-focus-visible:border-cyan-400 peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-400 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-navy-950 ${
+                      isDragging
+                        ? 'border-cyan-300 bg-cyan-500/15 shadow-[0_0_24px_rgba(34,211,238,0.18)]'
+                        : 'border-cyan-500/35 bg-navy-950/70 hover:border-cyan-400/60 hover:bg-navy-950'
+                    }`}
+                  >
+                    <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-300">
+                      <Upload className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div className="space-y-1">
+                      <span className="block text-sm font-medium text-slate-100">
+                        {isDragging
+                          ? t.workbench.dropToAttach
+                          : t.workbench.dragOrClick}
+                      </span>
+                      <span className="block text-xs text-slate-400">
+                        {t.workbench.screenshotFormatsHint}
+                      </span>
+                    </div>
+                  </label>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-cyan-500/35 bg-navy-950/90 p-3.5">
+                    <div className="flex min-w-0 items-center gap-3.5">
+                      <img
+                        src={screenshotFile.objectUrl}
+                        alt={t.workbench.screenshotPreviewAlt}
+                        className="h-20 w-24 shrink-0 rounded-lg border border-slate-700 bg-navy-900 object-cover"
+                      />
+                      <div className="min-w-0 space-y-1">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-200">
+                          <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{t.workbench.readyForInspection}</span>
+                        </span>
+                        <p className="max-w-[220px] truncate text-sm font-medium text-slate-100 sm:max-w-xs">
+                          {screenshotFile.name}
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          {screenshotFile.mimeType} • {screenshotFile.sizeKb} KB
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="min-h-[36px] cursor-pointer rounded-lg border border-slate-700 bg-navy-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-400/50 hover:text-cyan-200"
+                      >
+                        {t.workbench.replaceImage}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={clearScreenshot}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-rose-400/40 hover:text-rose-200"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{t.workbench.removeImage}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Context Selectors: User Situation + Language */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor={situationSelectId}
+                  className="text-xs font-medium text-slate-300"
+                >
+                  {t.workbench.situationLabel}
+                </label>
+                <select
+                  id={situationSelectId}
+                  aria-describedby={situationHelpId}
+                  value={situation}
+                  onChange={(e) =>
+                    setSituation(e.target.value as UserExposureSituation)
+                  }
+                  className="w-full rounded-xl border border-slate-700/90 bg-navy-950/90 px-3 py-2.5 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none"
+                >
+                  {localizedSituations.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+                <p
+                  id={situationHelpId}
+                  className="text-[11px] leading-snug text-slate-400"
+                >
+                  {activeSituation.description}
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor={languageSelectId}
+                  className="text-xs font-medium text-slate-300"
+                >
+                  {t.workbench.languageLabel}
+                </label>
+                <select
+                  id={languageSelectId}
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as UiLanguage)}
+                  className="w-full rounded-xl border border-slate-700/90 bg-navy-950/90 px-3 py-2.5 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none"
+                >
+                  {UI_LANGUAGES.map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                      {lang.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             <div className="space-y-1.5">
               <label
-                htmlFor={situationSelectId}
-                className="text-xs font-medium text-slate-300"
+                htmlFor={notesInputId}
+                className="text-xs font-medium text-slate-400"
               >
-                Your Current Situation (Recovery Context)
+                {t.workbench.notesLabel}
               </label>
-              <select
-                id={situationSelectId}
-                aria-describedby={situationHelpId}
-                value={situation}
-                onChange={(e) =>
-                  setSituation(e.target.value as UserExposureSituation)
-                }
-                className="w-full rounded-xl border border-slate-700/90 bg-navy-950/90 px-3 py-2.5 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none"
-              >
-                {USER_EXPOSURE_SITUATIONS.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-              <p
-                id={situationHelpId}
-                className="text-[11px] leading-snug text-slate-400"
-              >
-                {activeSituation.description}
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor={languageSelectId}
-                className="text-xs font-medium text-slate-300"
-              >
-                Explanation Language
-              </label>
-              <select
-                id={languageSelectId}
-                value={language}
-                onChange={(e) =>
-                  setLanguage(e.target.value as SupportedLanguage)
-                }
-                className="w-full rounded-xl border border-slate-700/90 bg-navy-950/90 px-3 py-2.5 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none"
-              >
-                {SUPPORTED_LANGUAGES.map((lang) => (
-                  <option key={lang.code} value={lang.code}>
-                    {lang.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor={notesInputId}
-              className="text-xs font-medium text-slate-400"
-            >
-              Optional Notes (e.g., who contacted you or what they asked)
-            </label>
-            <input
-              id={notesInputId}
-              type="text"
-              value={contextNotes}
-              onChange={(e) => setContextNotes(e.target.value)}
-              placeholder="Optional: Received on WhatsApp claiming to be HR..."
-              className="w-full rounded-xl border border-slate-800 bg-navy-950/80 px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
-            />
-          </div>
-
-          {errorMessage && (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-950/35 px-4 py-3 text-sm text-rose-100"
-            >
-              <AlertTriangle
-                className="mt-0.5 h-4 w-4 shrink-0 text-rose-300"
-                aria-hidden="true"
+              <input
+                id={notesInputId}
+                type="text"
+                value={contextNotes}
+                onChange={(e) => setContextNotes(e.target.value)}
+                placeholder={t.workbench.notesPlaceholder}
+                className="w-full rounded-xl border border-slate-800 bg-navy-950/80 px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-400/80 focus:border-cyan-400 focus:outline-none"
               />
-              <span>{errorMessage}</span>
             </div>
-          )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <p className="text-xs text-slate-400">
-              All Gemini API calls run exclusively on the Express backend.
-            </p>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-5 py-2.5 text-sm font-semibold text-navy-950 shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {submitting ? (
-                <>
-                  <Loader2
-                    className="h-4 w-4 animate-spin"
-                    aria-hidden="true"
-                  />
-                  <span>Analyzing Evidence…</span>
-                </>
-              ) : (
-                <>
-                  <Shield className="h-4 w-4" aria-hidden="true" />
-                  <span>Analyze with CyberRakshak AI</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
+            {errorMessage && (
+              <div
+                id={errorAlertId}
+                role="alert"
+                className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-950/35 px-4 py-3 text-sm text-rose-100"
+              >
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-rose-300"
+                  aria-hidden="true"
+                />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 pt-3">
+              <p className="text-xs text-slate-400">
+                {t.workbench.serverOnlyNote}
+              </p>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 px-5 py-2.5 text-sm font-semibold text-navy-950 shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2
+                      className="h-4 w-4 shrink-0 animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>{t.workbench.analyzingBtn}</span>
+                  </>
+                ) : (
+                  <>
+                    <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{t.workbench.analyzeBtn}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
 
-      {report && <UnifiedThreatReportCard report={report} />}
+      {/* Screen reader status announcement when report becomes ready */}
+      <div className="sr-only" role="status" aria-live="polite">
+        {!submitting && report
+          ? t.workbench.reportReadyAnnouncement(
+              t.report.riskLabels[report.riskLevel],
+              report.headline
+            )
+          : ''}
+      </div>
+
+      {submitting && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-cr-enter rounded-2xl border border-cyan-500/25 bg-navy-900/85 p-6 shadow-xl shadow-black/30"
+        >
+          <div className="flex items-start gap-3">
+            <Loader2
+              className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-cyan-300"
+              aria-hidden="true"
+            />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-slate-100">
+                {t.workbench.loadingTitle}
+              </p>
+              <p className="text-xs leading-relaxed text-slate-400">
+                {t.workbench.loadingDetail}
+              </p>
+            </div>
+          </div>
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="h-16 animate-pulse rounded-xl border border-slate-800 bg-navy-950/80" />
+            <div className="h-16 animate-pulse rounded-xl border border-slate-800 bg-navy-950/80" />
+            <div className="h-16 animate-pulse rounded-xl border border-slate-800 bg-navy-950/80" />
+          </div>
+        </div>
+      )}
+
+      {!submitting && !report && (
+        <div className="rounded-2xl border border-slate-800/80 bg-navy-900/50 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold tracking-wider text-cyan-300 uppercase">
+              {t.workbench.previewHeading}
+            </p>
+            <span className="text-xs text-slate-400">
+              {t.workbench.previewTag}
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+            <div className="rounded-xl border border-slate-800/90 bg-navy-950/60 p-3">
+              <p className="font-semibold text-slate-200">
+                {t.workbench.previewDetectTitle}
+              </p>
+              <p className="mt-1 text-slate-400">
+                {t.workbench.previewDetectDesc}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-800/90 bg-navy-950/60 p-3">
+              <p className="font-semibold text-slate-200">
+                {t.workbench.previewUnderstandTitle}
+              </p>
+              <p className="mt-1 text-slate-400">
+                {t.workbench.previewUnderstandDesc}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-800/90 bg-navy-950/60 p-3">
+              <p className="font-semibold text-slate-200">
+                {t.workbench.previewProtectTitle}
+              </p>
+              <p className="mt-1 text-slate-400">
+                {t.workbench.previewProtectDesc}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!submitting && report && <UnifiedThreatReportCard report={report} />}
     </section>
   );
 }

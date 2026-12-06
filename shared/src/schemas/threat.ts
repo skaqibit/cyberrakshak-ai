@@ -97,10 +97,25 @@ export const SupportedLanguageSchema = z.enum([
 ]);
 export type SupportedLanguage = z.infer<typeof SupportedLanguageSchema>;
 
+export const UiLanguageSchema = z.enum(['en', 'hi', 'bn']);
+export type UiLanguage = z.infer<typeof UiLanguageSchema>;
+
 export interface LanguageDescriptor {
   readonly code: SupportedLanguage;
   readonly label: string;
 }
+
+export interface UiLanguageDescriptor {
+  readonly code: UiLanguage;
+  readonly label: string;
+  readonly nativeLabel: string;
+}
+
+export const UI_LANGUAGES: readonly UiLanguageDescriptor[] = [
+  { code: 'en', label: 'English', nativeLabel: 'English' },
+  { code: 'hi', label: 'Hindi (हिन्दी)', nativeLabel: 'हिन्दी' },
+  { code: 'bn', label: 'Bengali (বাংলা)', nativeLabel: 'বাংলা' },
+] as const;
 
 export const SUPPORTED_LANGUAGES: readonly LanguageDescriptor[] = [
   { code: 'en', label: 'English' },
@@ -177,7 +192,7 @@ export const AnalyzeScreenshotRequestSchema = z.object({
     .string()
     .trim()
     .min(16, 'Screenshot image data is required.')
-    .max(8_500_000, 'Screenshot exceeds the maximum supported upload size.'),
+    .max(15_000_000, 'Screenshot exceeds the maximum supported upload size.'),
   context: z
     .string()
     .trim()
@@ -264,7 +279,7 @@ export const MultimodalScreenshotInputSchema = z.object({
     .string()
     .trim()
     .min(16, 'Screenshot image data is required.')
-    .max(8_500_000, 'Screenshot exceeds the maximum supported upload size.'),
+    .max(15_000_000, 'Screenshot exceeds the maximum supported upload size.'),
   fileName: z.string().trim().max(255).optional(),
 });
 export type MultimodalScreenshotInput = z.infer<
@@ -522,6 +537,24 @@ export const UnifiedThreatReportSchema = z.object({
   requestId: z.string().optional(),
 });
 export type UnifiedThreatReport = z.infer<typeof UnifiedThreatReportSchema>;
+
+export const RecoveryGuidanceRequestSchema = z.object({
+  situation: UserExposureSituationSchema,
+  language: SupportedLanguageSchema.default('en'),
+});
+export type RecoveryGuidanceRequest = z.infer<
+  typeof RecoveryGuidanceRequestSchema
+>;
+
+export const RecoveryGuidanceResponseSchema = z.object({
+  situation: UserExposureSituationSchema,
+  urgency: UrgencyLevelSchema,
+  recommendedActions: z.array(RecommendedActionSchema).min(1),
+  disclaimer: z.string().min(1),
+});
+export type RecoveryGuidanceResponse = z.infer<
+  typeof RecoveryGuidanceResponseSchema
+>;
 
 export const GeminiVerificationResponseSchema = z.object({
   configured: z.boolean(),

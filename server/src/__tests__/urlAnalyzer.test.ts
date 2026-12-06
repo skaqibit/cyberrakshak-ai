@@ -128,4 +128,32 @@ describe('urlAnalyzer (offline SSRF-safe URL intelligence)', () => {
     expect(ordinaryPublicLogin.hasOrdinaryLoginPath).toBe(true);
     expect(ordinaryPublicLogin.indicators).toHaveLength(0);
   });
+
+  it('catches control-character obfuscated dangerous schemes and localizes findings in Hindi and Bengali', () => {
+    const tabJs = analyzeUrlStructure('java\tscript:alert(1)', 'en');
+    expect(tabJs.indicators.some((i) => i.code === 'dangerous_scheme')).toBe(
+      true
+    );
+    expect(tabJs.indicators[0]?.severity).toBe('critical');
+
+    const hiResult = analyzeUrlStructure(
+      'https://irctc-ticket-refund.com/login',
+      'hi'
+    );
+    expect(hiResult.indicators.some((i) => i.code === 'lookalike_domain')).toBe(
+      true
+    );
+    expect(hiResult.indicators[0]?.title).toMatch(/[\u0900-\u097F]/);
+    expect(hiResult.limitations[0]).toMatch(/[\u0900-\u097F]/);
+
+    const bnResult = analyzeUrlStructure(
+      'https://epfindia.fake-claim.co.in/auth',
+      'bn'
+    );
+    expect(
+      bnResult.indicators.some((i) => i.code === 'misleading_subdomain')
+    ).toBe(true);
+    expect(bnResult.indicators[0]?.title).toMatch(/[\u0980-\u09FF]/);
+    expect(bnResult.limitations[0]).toMatch(/[\u0980-\u09FF]/);
+  });
 });

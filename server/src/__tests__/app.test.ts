@@ -154,6 +154,29 @@ describe('CyberRakshak API integration', () => {
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
   });
 
+  it('POST /api/analyze rejects SVG and MIME-spoofed screenshots before calling Gemini', async () => {
+    const env = loadEnv({
+      NODE_ENV: 'test',
+      GEMINI_API_KEY: 'test-placeholder-key',
+    });
+    const generateContent = vi.fn();
+    const app = createApp(env, {
+      geminiClient: createMockGeminiClient(generateContent),
+    });
+
+    const svgRes = await request(app).post('/api/analyze').send({
+      channel: 'screenshot',
+      mimeType: 'image/png',
+      imageBase64: Buffer.from('<svg><script>alert(1)</script></svg>').toString(
+        'base64'
+      ),
+    });
+
+    expect(svgRes.status).toBe(400);
+    expect(svgRes.body.error.code).toBe('UNSUPPORTED_IMAGE_FORMAT');
+    expect(generateContent).not.toHaveBeenCalled();
+  });
+
   it('POST /api/analyze analyzes text, url, and screenshot channels via Gemini', async () => {
     const env = loadEnv({
       NODE_ENV: 'test',

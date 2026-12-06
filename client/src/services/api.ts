@@ -1,13 +1,17 @@
 import {
   ApiErrorResponseSchema,
   GeminiVerificationResponseSchema,
+  RecoveryGuidanceResponseSchema,
   ThreatAnalysisResponseSchema,
   UnifiedThreatReportSchema,
   type GeminiVerificationResponse,
   type MultimodalAnalysisRequest,
+  type RecoveryGuidanceResponse,
+  type SupportedLanguage,
   type ThreatAnalysisRequest,
   type ThreatAnalysisResponse,
   type UnifiedThreatReport,
+  type UserExposureSituation,
 } from '@cyberrakshak/shared';
 
 export function buildApiUrl(path: string): string {
@@ -103,6 +107,33 @@ export async function submitMultimodalAnalysis(
   const parsed = UnifiedThreatReportSchema.safeParse(rawJson);
   if (!parsed.success) {
     throw new Error('Unexpected unified threat report response format.');
+  }
+  return parsed.data;
+}
+
+export async function fetchRecoveryGuidance(
+  situation: UserExposureSituation,
+  language: SupportedLanguage = 'en'
+): Promise<RecoveryGuidanceResponse> {
+  const response = await fetch(buildApiUrl('/api/analyze/recovery'), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ situation, language }),
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await extractErrorMessage(response, 'Unable to load recovery guidance')
+    );
+  }
+
+  const rawJson: unknown = await response.json();
+  const parsed = RecoveryGuidanceResponseSchema.safeParse(rawJson);
+  if (!parsed.success) {
+    throw new Error('Unexpected recovery guidance response format.');
   }
   return parsed.data;
 }

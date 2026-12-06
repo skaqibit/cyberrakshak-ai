@@ -8,6 +8,12 @@ export {
 } from './schemas/health.js';
 
 export {
+  getLocalizedThreatChannels,
+  getLocalizedUserSituations,
+  resolveUiLanguage,
+} from './localization.js';
+
+export {
   ActionSourceSchema,
   AllowedScreenshotMimeTypeSchema,
   AnalysisModeSchema,
@@ -29,6 +35,8 @@ export {
   RecommendedActionCategorySchema,
   RecommendedActionPrioritySchema,
   RecommendedActionSchema,
+  RecoveryGuidanceRequestSchema,
+  RecoveryGuidanceResponseSchema,
   SUPPORTED_LANGUAGES,
   ScamCategorySchema,
   SupportedLanguageSchema,
@@ -42,9 +50,11 @@ export {
   ThreatInputChannelSchema,
   ThreatSeveritySchema,
   ThreatVerdictSchema,
+  UI_LANGUAGES,
   USER_EXPOSURE_SITUATIONS,
   UnifiedEvidenceItemSchema,
   UnifiedThreatReportSchema,
+  UiLanguageSchema,
   UrgencyLevelSchema,
   UrlFindingsSchema,
   UrlIndicatorCodeSchema,
@@ -74,6 +84,8 @@ export {
   type RecommendedAction,
   type RecommendedActionCategory,
   type RecommendedActionPriority,
+  type RecoveryGuidanceRequest,
+  type RecoveryGuidanceResponse,
   type ScamCategory,
   type SupportedLanguage,
   type ThreatAnalysisRequest,
@@ -85,6 +97,8 @@ export {
   type ThreatInputChannel,
   type ThreatSeverity,
   type ThreatVerdict,
+  type UiLanguage,
+  type UiLanguageDescriptor,
   type UnifiedEvidenceItem,
   type UnifiedThreatReport,
   type UrgencyLevel,

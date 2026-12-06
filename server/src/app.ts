@@ -98,9 +98,20 @@ export function createApp(
   const analyzeJsonLimitBytes =
     Math.ceil(env.MAX_IMAGE_UPLOAD_BYTES * 1.5) + 512 * 1024;
 
+  // Apply stricter AI-analysis rate limit to Gemini endpoints while keeping deterministic /recovery
+  // accessible under the general rate limit during urgent incident response.
+  app.use('/api/analyze/multimodal', analyzeRateLimiter);
+  app.use('/api/analyze/verify', analyzeRateLimiter);
+  app.use((req, res, next) => {
+    if (req.path === '/api/analyze' || req.path === '/api/analyze/') {
+      analyzeRateLimiter(req, res, next);
+      return;
+    }
+    next();
+  });
+
   app.use(
     '/api/analyze',
-    analyzeRateLimiter,
     express.json({ limit: analyzeJsonLimitBytes }),
     createAnalyzeRouter(
       env,

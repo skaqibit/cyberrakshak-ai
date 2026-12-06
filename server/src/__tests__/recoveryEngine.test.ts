@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { buildContextAwareRecoveryGuidance } from '../services/recoveryEngine.js';
+import {
+  buildContextAwareRecoveryGuidance,
+  getRecoveryDisclaimer,
+} from '../services/recoveryEngine.js';
 
 describe('recoveryEngine (deterministic context-aware recovery for all 4 situations)', () => {
   it('handles received_only with containment, independent verification, and Indian/international reporting portals', () => {
@@ -113,5 +116,50 @@ describe('recoveryEngine (deterministic context-aware recovery for all 4 situati
     expect(
       allResources.some((r) => r.url === 'https://sachet.rbi.org.in/')
     ).toBe(true);
+  });
+
+  it('localizes all four exposure situations in Hindi and Bengali while preserving 1930 and official URLs', () => {
+    const situations = [
+      'received_only',
+      'clicked_link',
+      'shared_credentials',
+      'transferred_money',
+    ] as const;
+
+    for (const lang of ['hi', 'bn'] as const) {
+      const scriptRe = lang === 'hi' ? /[\u0900-\u097F]/ : /[\u0980-\u09FF]/;
+      expect(getRecoveryDisclaimer(lang)).toMatch(scriptRe);
+
+      for (const situation of situations) {
+        const guidance = buildContextAwareRecoveryGuidance({
+          situation,
+          riskLevel: 'high',
+          language: lang,
+          hasUrl: true,
+        });
+
+        expect(guidance.recommendedActions.length).toBeGreaterThanOrEqual(3);
+        expect(guidance.recommendedActions[0]?.action).toMatch(scriptRe);
+
+        const allResources = guidance.recommendedActions.flatMap(
+          (a) => a.officialResources ?? []
+        );
+        expect(
+          allResources.some((r) => r.url === 'https://cybercrime.gov.in/')
+        ).toBe(true);
+        if (
+          situation === 'transferred_money' ||
+          situation === 'shared_credentials'
+        ) {
+          expect(allResources.some((r) => r.helpline === '1930')).toBe(true);
+          expect(
+            guidance.recommendedActions.some((a) => a.action.includes('1930'))
+          ).toBe(true);
+        }
+        if (situation === 'transferred_money') {
+          expect(guidance.recommendedActions[0]?.action).toContain('1930');
+        }
+      }
+    }
   });
 });

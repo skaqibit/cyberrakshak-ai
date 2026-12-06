@@ -12,19 +12,96 @@
   html {
     color-scheme: dark;
     scroll-behavior: smooth;
+    font-family:
+      'Inter',
+      'Noto Sans Devanagari',
+      'Noto Sans Bengali',
+      'Nirmala UI',
+      'Kohinoor Devanagari',
+      'Kohinoor Bangla',
+      'Mangal',
+      'Vrinda',
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      sans-serif;
   }
 
   :focus-visible {
     outline: 2px solid #22d3ee;
     outline-offset: 2px;
   }
+
+  /* Prevent positive letter-spacing or uppercase transforms from breaking Devanagari/Bengali matras and conjuncts */
+  :lang(hi),
+  :lang(bn) {
+    letter-spacing: 0 !important;
+  }
+
+  :lang(hi) p,
+  :lang(hi) li,
+  :lang(hi) span,
+  :lang(hi) label,
+  :lang(hi) h1,
+  :lang(hi) h2,
+  :lang(hi) h3,
+  :lang(hi) h4,
+  :lang(bn) p,
+  :lang(bn) li,
+  :lang(bn) span,
+  :lang(bn) label,
+  :lang(bn) h1,
+  :lang(bn) h2,
+  :lang(bn) h3,
+  :lang(bn) h4 {
+    letter-spacing: 0;
+    line-height: 1.55;
+  }
 }
 
 .cyber-grid-bg {
   background-image:
-    radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.12), transparent 40%),
-    radial-gradient(circle at 82% 18%, rgba(14, 165, 233, 0.08), transparent 36%),
-    linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+    radial-gradient(
+      circle at 16% 8%,
+      rgba(34, 211, 238, 0.14),
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 86% 14%,
+      rgba(14, 165, 233, 0.09),
+      transparent 38%
+    ),
+    linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
   background-size: auto, auto, 48px 48px, 48px 48px;
+}
+
+@keyframes cr-fade-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-cr-enter {
+  animation: cr-fade-slide-up 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

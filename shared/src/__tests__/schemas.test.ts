@@ -4,9 +4,14 @@ import {
   GeminiVerificationResponseSchema,
   HealthCheckResponseSchema,
   MultimodalAnalysisRequestSchema,
+  RecoveryGuidanceRequestSchema,
   THREAT_CHANNELS,
   ThreatInputChannelSchema,
+  UI_LANGUAGES,
   UnifiedThreatReportSchema,
+  getLocalizedThreatChannels,
+  getLocalizedUserSituations,
+  resolveUiLanguage,
 } from '../index.js';
 
 describe('@cyberrakshak/shared schemas', () => {
@@ -127,5 +132,37 @@ describe('@cyberrakshak/shared schemas', () => {
         message: 'Connected to Gemini (gemini-3.5-flash-lite).',
       }).success
     ).toBe(true);
+  });
+
+  it('exposes English, Hindi, and Bengali UI languages and localized channel/situation descriptors', () => {
+    expect(UI_LANGUAGES.map((l) => l.code)).toEqual(['en', 'hi', 'bn']);
+    expect(resolveUiLanguage('hi')).toBe('hi');
+    expect(resolveUiLanguage('bn')).toBe('bn');
+    expect(resolveUiLanguage('ta')).toBe('en');
+
+    const hiSituations = getLocalizedUserSituations('hi');
+    const bnSituations = getLocalizedUserSituations('bn');
+    expect(hiSituations).toHaveLength(4);
+    expect(bnSituations).toHaveLength(4);
+    expect(hiSituations[3]?.label).toMatch(/पैसे/);
+    expect(bnSituations[3]?.label).toMatch(/টাকা/);
+
+    const hiChannels = getLocalizedThreatChannels('hi');
+    const bnChannels = getLocalizedThreatChannels('bn');
+    expect(hiChannels).toHaveLength(4);
+    expect(bnChannels).toHaveLength(4);
+    expect(hiChannels[0]?.shortLabel).toMatch(/संयुक्त/);
+    expect(bnChannels[0]?.shortLabel).toMatch(/সম্মিলিত/);
+
+    const defaultRecoveryReq = RecoveryGuidanceRequestSchema.parse({
+      situation: 'clicked_link',
+    });
+    expect(defaultRecoveryReq.language).toBe('en');
+
+    const bnRecoveryReq = RecoveryGuidanceRequestSchema.parse({
+      situation: 'transferred_money',
+      language: 'bn',
+    });
+    expect(bnRecoveryReq.language).toBe('bn');
   });
 });

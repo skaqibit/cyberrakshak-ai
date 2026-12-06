@@ -1,66 +1,120 @@
-import { ShieldCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Languages,
+  LifeBuoy,
+  Loader2,
+  ShieldCheck,
+  type LucideIcon,
+} from 'lucide-react';
+import { useId } from 'react';
+import { UI_LANGUAGES, type UiLanguage } from '@cyberrakshak/shared';
+import { useLanguage } from '../context/languageStore';
 import type { HealthConnectionState } from '../hooks/useHealthCheck';
 
 interface HeaderProps {
   connectionState: HealthConnectionState;
 }
 
-const STATUS_BADGE_CONFIG: Record<
+const STATUS_STYLE_CONFIG: Record<
   HealthConnectionState,
-  { label: string; dotClass: string; badgeClass: string }
+  {
+    icon: LucideIcon;
+    iconClass: string;
+    badgeClass: string;
+  }
 > = {
   loading: {
-    label: 'Checking API…',
-    dotClass: 'bg-cyan-300 animate-pulse',
-    badgeClass: 'border-cyan-400/30 bg-cyan-950/50 text-cyan-200',
+    icon: Loader2,
+    iconClass: 'animate-spin text-cyan-300',
+    badgeClass: 'border-cyan-400/30 bg-cyan-950/50 text-cyan-100',
   },
   connected: {
-    label: 'API Online',
-    dotClass: 'bg-emerald-400',
-    badgeClass: 'border-emerald-400/35 bg-emerald-950/50 text-emerald-200',
+    icon: CheckCircle2,
+    iconClass: 'text-emerald-300',
+    badgeClass: 'border-emerald-400/35 bg-emerald-950/50 text-emerald-100',
   },
   error: {
-    label: 'API Unreachable',
-    dotClass: 'bg-amber-400',
-    badgeClass: 'border-amber-400/35 bg-amber-950/50 text-amber-200',
+    icon: AlertTriangle,
+    iconClass: 'text-amber-300',
+    badgeClass: 'border-amber-400/40 bg-amber-950/55 text-amber-100',
   },
 };
 
 export function Header({ connectionState }: HeaderProps) {
-  const status = STATUS_BADGE_CONFIG[connectionState];
+  const { language, setLanguage, t } = useLanguage();
+  const languageSelectId = useId();
+  const statusStyle = STATUS_STYLE_CONFIG[connectionState];
+  const StatusIcon = statusStyle.icon;
+  const statusLabel = t.header.status[connectionState];
 
   return (
-    <header className="sticky top-0 z-20 border-b border-cyan-500/15 bg-navy-950/85 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
+    <header className="sticky top-0 z-20 border-b border-cyan-500/15 bg-navy-950/90 backdrop-blur-md">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/10 text-cyan-300 shadow-[0_0_24px_rgba(34,211,238,0.18)]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-400/35 bg-cyan-500/12 text-cyan-300 shadow-[0_0_24px_rgba(34,211,238,0.18)]">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
             <p className="text-base font-semibold tracking-tight text-slate-50 sm:text-lg">
               CyberRakshak AI
             </p>
-            <p className="text-xs font-medium tracking-wider text-cyan-300/90 uppercase">
-              Detect. Understand. Protect.
+            <p className="text-[11px] font-semibold tracking-widest text-cyan-300 uppercase">
+              {t.header.tagline}
             </p>
           </div>
         </div>
 
-        <nav aria-label="System and event context" className="flex items-center gap-3">
-          <span className="hidden rounded-full border border-slate-700/80 bg-navy-900/90 px-3 py-1 text-xs font-medium text-slate-300 sm:inline-flex">
-            PromptWars × Hoollow 1.0 • Societal Benefit
+        <nav
+          aria-label={t.header.navAria}
+          className="flex flex-wrap items-center gap-2 sm:gap-2.5"
+        >
+          <div className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-cyan-500/35 bg-navy-900/90 px-2.5 py-1 text-xs text-slate-200">
+            <Languages className="h-3.5 w-3.5 shrink-0 text-cyan-300" aria-hidden="true" />
+            <label htmlFor={languageSelectId} className="sr-only">
+              {t.header.languageLabel}
+            </label>
+            <select
+              id={languageSelectId}
+              aria-label={t.header.languageLabel}
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as UiLanguage)}
+              className="cursor-pointer bg-transparent pr-1 text-xs font-medium text-slate-100 focus:outline-none"
+            >
+              {UI_LANGUAGES.map((item) => (
+                <option
+                  key={item.code}
+                  value={item.code}
+                  className="bg-navy-950 text-slate-100"
+                >
+                  {item.nativeLabel}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <a
+            href="#emergency-recovery"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-rose-400/40 bg-rose-950/45 px-3 py-1 text-xs font-semibold text-rose-100 transition hover:border-rose-300/60 hover:bg-rose-950/70"
+          >
+            <LifeBuoy className="h-3.5 w-3.5 shrink-0 text-rose-300" aria-hidden="true" />
+            <span>{t.header.emergencyRecovery}</span>
+          </a>
+
+          <span className="hidden rounded-full border border-slate-700/80 bg-navy-900/90 px-3 py-1 text-xs font-medium text-slate-300 lg:inline-flex">
+            {t.header.hackathonBadge}
           </span>
 
           <div
             role="status"
             aria-live="polite"
-            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium ${status.badgeClass}`}
+            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${statusStyle.badgeClass}`}
           >
-            <span
-              className={`h-2 w-2 rounded-full ${status.dotClass}`}
+            <StatusIcon
+              className={`h-3.5 w-3.5 shrink-0 ${statusStyle.iconClass}`}
               aria-hidden="true"
             />
-            <span>{status.label}</span>
+            <span>{statusLabel}</span>
           </div>
         </nav>
       </div>
