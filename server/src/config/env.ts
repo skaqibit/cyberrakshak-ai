@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import dotenv from 'dotenv';
 import { z } from 'zod';
 
 const EnvSchema = z.object({
@@ -53,6 +56,36 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     throw new Error(`Invalid environment configuration: ${issues}`);
   }
   return parsed.data;
+}
+
+/**
+ * Loads local `.env` variables outside Vercel and automated tests without
+ * overwriting variables already provided by the process environment.
+ */
+export function loadLocalDotEnv(): void {
+  const envCandidates = [
+    path.resolve(process.cwd(), '.env'),
+    path.resolve(process.cwd(), '../.env'),
+  ];
+
+  for (const envPath of envCandidates) {
+    if (!fs.existsSync(envPath)) {
+      continue;
+    }
+    if (!fs.statSync(envPath).isFile()) {
+      console.warn(
+        '[cyberrakshak-api] .env path exists but is not a file; skipping dotenv load.'
+      );
+      continue;
+    }
+    const envResult = dotenv.config({ path: envPath });
+    if (envResult.error) {
+      console.warn(
+        `[cyberrakshak-api] failed to load .env: ${envResult.error.message}`
+      );
+    }
+    break;
+  }
 }
 
 /**

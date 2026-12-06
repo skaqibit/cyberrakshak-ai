@@ -6,7 +6,7 @@ import {
   HealthCheckResponseSchema,
   ThreatAnalysisResponseSchema,
 } from '@cyberrakshak/shared';
-import { createApp } from '../app.js';
+import defaultApp, { createApp } from '../app.js';
 import { loadEnv } from '../config/env.js';
 import type { GeminiClientLike } from '../services/gemini.js';
 
@@ -313,5 +313,26 @@ describe('CyberRakshak API integration', () => {
       .set('Origin', 'https://untrusted.example');
     expect(blockedRes.status).toBe(200);
     expect(blockedRes.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('exports a callable Express application as default from app.ts serving /api/health', async () => {
+    expect(typeof defaultApp).toBe('function');
+
+    const response = await request(defaultApp).get('/api/health');
+
+    expect(response.status).toBe(200);
+    expect(response.headers['x-powered-by']).toBeUndefined();
+    expect(response.headers['x-content-type-options']).toBe('nosniff');
+    expect(response.headers['content-security-policy']).toContain(
+      "object-src 'none'"
+    );
+
+    const parsed = HealthCheckResponseSchema.safeParse(response.body);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.status).toBe('ok');
+      expect(parsed.data.service).toBe('cyberrakshak-api');
+      expect(parsed.data.checks.api).toBe('up');
+    }
   });
 });

@@ -3,7 +3,12 @@ import express, { type Express, type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import * as helmetModule from 'helmet';
 import type { HelmetOptions } from 'helmet';
-import { parseCorsOrigins, type AppEnv } from './config/env.js';
+import {
+  loadEnv,
+  loadLocalDotEnv,
+  parseCorsOrigins,
+  type AppEnv,
+} from './config/env.js';
 import {
   errorHandler,
   notFoundHandler,
@@ -164,3 +169,15 @@ export function createApp(
 
   return app;
 }
+
+if (
+  !process.env.VERCEL &&
+  !process.env.VITEST &&
+  process.env.NODE_ENV !== 'test'
+) {
+  loadLocalDotEnv();
+}
+
+const app: Express = createApp(loadEnv());
+
+export default app;
