@@ -267,7 +267,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
       urlHint:
         'CyberRakshak inspects domain patterns statically without making outbound HTTP connections to the submitted URL.',
       screenshotLabel: 'Screenshot Upload',
-      maxFileBadge: 'Max 4 MB',
+      maxFileBadge: 'Max 3 MB',
       uploadAriaLabel: 'Upload screenshot image',
       dropToAttach: 'Drop screenshot to attach',
       dragOrClick: 'Drag & drop a screenshot here, or click to select',
@@ -304,7 +304,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
       errors: {
         unsupportedFileType:
           'Unsupported file type. Please upload a PNG, JPEG, or WebP screenshot.',
-        invalidFileSize: 'Screenshot must be non-empty and 4 MB or smaller.',
+        invalidFileSize: 'Screenshot must be non-empty and 3 MB or smaller.',
         unreadableFile: 'Unable to read screenshot file.',
         missingText: 'Please paste the suspicious message text to analyze.',
         missingUrl: 'Please enter a suspicious URL to inspect.',
@@ -543,7 +543,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
       urlHint:
         'CyberRakshak दिए गए URL पर कोई बाहरी नेटवर्क अनुरोध भेजे बिना केवल उसकी संरचना की जांच करता है।',
       screenshotLabel: 'स्क्रीनशॉट अपलोड करें',
-      maxFileBadge: 'अधिकतम 4 MB',
+      maxFileBadge: 'अधिकतम 3 MB',
       uploadAriaLabel: 'स्क्रीनशॉट छवि अपलोड करें',
       dropToAttach: 'संलग्न करने के लिए स्क्रीनशॉट यहाँ छोड़ें',
       dragOrClick: 'स्क्रीनशॉट यहाँ खींचकर छोड़ें, या चुनने के लिए क्लिक करें',
@@ -581,7 +581,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
         unsupportedFileType:
           'असमर्थित फ़ाइल प्रकार। कृपया केवल PNG, JPEG या WebP स्क्रीनशॉट अपलोड करें।',
         invalidFileSize:
-          'स्क्रीनशॉट खाली नहीं होना चाहिए और 4 MB या उससे कम होना चाहिए।',
+          'स्क्रीनशॉट खाली नहीं होना चाहिए और 3 MB या उससे कम होना चाहिए।',
         unreadableFile: 'स्क्रीनशॉट फ़ाइल पढ़ी नहीं जा सकी।',
         missingText: 'कृपया जांच के लिए संदिग्ध संदेश का पाठ पेस्ट करें।',
         missingUrl: 'कृपया जांच के लिए एक संदिग्ध URL दर्ज करें।',
@@ -818,7 +818,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
       urlHint:
         'CyberRakshak জমা দেওয়া URL-এ কোনো বাহ্যিক নেটওয়ার্ক অনুরোধ না পাঠিয়েই শুধু গঠনগত প্যাটার্ন পরীক্ষা করে।',
       screenshotLabel: 'স্ক্রিনশট আপলোড',
-      maxFileBadge: 'সর্বোচ্চ 4 MB',
+      maxFileBadge: 'সর্বোচ্চ 3 MB',
       uploadAriaLabel: 'স্ক্রিনশট ছবি আপলোড করুন',
       dropToAttach: 'সংযুক্ত করতে স্ক্রিনশট এখানে ছাড়ুন',
       dragOrClick: 'স্ক্রিনশট এখানে টেনে আনুন, অথবা নির্বাচন করতে ক্লিক করুন',
@@ -856,7 +856,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslations> = {
         unsupportedFileType:
           'অসমর্থিত ফাইল ধরন। অনুগ্রহ করে PNG, JPEG বা WebP স্ক্রিনশট আপলোড করুন।',
         invalidFileSize:
-          'স্ক্রিনশট শূন্য হতে পারবে না এবং 4 MB বা তার কম হতে হবে।',
+          'স্ক্রিনশট শূন্য হতে পারবে না এবং 3 MB বা তার কম হতে হবে।',
         unreadableFile: 'স্ক্রিনশট ফাইলটি পড়া যায়নি।',
         missingText: 'পরীক্ষার জন্য অনুগ্রহ করে সন্দেহজনক বার্তাটি পেস্ট করুন।',
         missingUrl: 'পরীক্ষার জন্য অনুগ্রহ করে একটি সন্দেহজনক URL লিখুন।',

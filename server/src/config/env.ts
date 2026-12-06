@@ -17,7 +17,7 @@ const EnvSchema = z.object({
     .int()
     .min(64 * 1024)
     .max(10 * 1024 * 1024)
-    .default(4 * 1024 * 1024),
+    .default(3 * 1024 * 1024),
   IMAGE_MAX_DIMENSION: z.coerce
     .number()
     .int()
@@ -61,6 +61,16 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
 export function parseCorsOrigins(rawOrigin: string): string[] {
   return rawOrigin
     .split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => {
+      const trimmed = origin.trim();
+      if (!trimmed) {
+        return '';
+      }
+      try {
+        return new URL(trimmed).origin;
+      } catch {
+        return trimmed.replace(/\/+$/, '');
+      }
+    })
     .filter((origin) => origin.length > 0);
 }

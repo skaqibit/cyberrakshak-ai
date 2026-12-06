@@ -1,7 +1,8 @@
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { type Express, type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import helmet from 'helmet';
+import * as helmetModule from 'helmet';
+import type { HelmetOptions } from 'helmet';
 import { parseCorsOrigins, type AppEnv } from './config/env.js';
 import {
   errorHandler,
@@ -15,6 +16,39 @@ import type { GeminiClientLike } from './services/gemini.js';
 export interface CreateAppOptions {
   geminiClient?: GeminiClientLike | null;
 }
+
+type HelmetMiddlewareFactory = (
+  options?: Readonly<HelmetOptions>
+) => RequestHandler;
+
+/**
+ * Resolves the callable Helmet middleware across NodeNext ESM, CommonJS,
+ * and serverless TypeScript resolvers where `helmet`'s `types` field
+ * (`./index.d.cts`) may wrap default exports as a non-callable namespace.
+ */
+function resolveHelmetMiddleware(): HelmetMiddlewareFactory {
+  const mod: unknown = helmetModule;
+  if (typeof mod === 'function') {
+    return mod as HelmetMiddlewareFactory;
+  }
+  if (mod !== null && typeof mod === 'object' && 'default' in mod) {
+    const def = mod.default;
+    if (typeof def === 'function') {
+      return def as HelmetMiddlewareFactory;
+    }
+    if (
+      def !== null &&
+      typeof def === 'object' &&
+      'default' in def &&
+      typeof def.default === 'function'
+    ) {
+      return def.default as HelmetMiddlewareFactory;
+    }
+  }
+  throw new Error('Failed to load callable Helmet middleware export.');
+}
+
+const helmet = resolveHelmetMiddleware();
 
 /**
  * Builds and configures the Express 5 application without binding a port,

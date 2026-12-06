@@ -5,8 +5,14 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const rawBasePath = process.env.VITE_BASE_PATH?.trim().replace(
+  /^\/+|\/+$/g,
+  ''
+);
+const base = rawBasePath ? `/${rawBasePath}/` : '/';
 
 export default defineConfig({
+  base,
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

@@ -66,6 +66,8 @@ describe('CyberRakshak API integration', () => {
     expect(response.status).toBe(200);
     expect(response.headers['x-powered-by']).toBeUndefined();
     expect(response.headers['x-content-type-options']).toBe('nosniff');
+    expect(response.headers['content-security-policy']).toContain("object-src 'none'");
+    expect(response.headers['cross-origin-resource-policy']).toBe('same-site');
     expect(response.headers['x-request-id']).toBeDefined();
 
     const parsed = HealthCheckResponseSchema.safeParse(response.body);
@@ -280,5 +282,36 @@ describe('CyberRakshak API integration', () => {
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('INVALID_JSON');
+  });
+
+  it('normalizes comma-separated CORS_ORIGIN entries for Vercel and GitHub Pages frontends', async () => {
+    const env = loadEnv({
+      NODE_ENV: 'production',
+      CORS_ORIGIN:
+        'https://cyberrakshak-client.vercel.app/, https://skaqibit.github.io/cyberrakshak-ai/',
+    });
+    const app = createApp(env);
+
+    const vercelRes = await request(app)
+      .get('/api/health')
+      .set('Origin', 'https://cyberrakshak-client.vercel.app');
+    expect(vercelRes.status).toBe(200);
+    expect(vercelRes.headers['access-control-allow-origin']).toBe(
+      'https://cyberrakshak-client.vercel.app'
+    );
+
+    const pagesRes = await request(app)
+      .get('/api/health')
+      .set('Origin', 'https://skaqibit.github.io');
+    expect(pagesRes.status).toBe(200);
+    expect(pagesRes.headers['access-control-allow-origin']).toBe(
+      'https://skaqibit.github.io'
+    );
+
+    const blockedRes = await request(app)
+      .get('/api/health')
+      .set('Origin', 'https://untrusted.example');
+    expect(blockedRes.status).toBe(200);
+    expect(blockedRes.headers['access-control-allow-origin']).toBeUndefined();
   });
 });

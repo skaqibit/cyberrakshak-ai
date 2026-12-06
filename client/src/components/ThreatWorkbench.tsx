@@ -52,7 +52,7 @@ const ALLOWED_IMAGE_TYPES: readonly AllowedScreenshotMimeType[] = [
   'image/webp',
 ];
 
-const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4 MB conservative default
+const MAX_FILE_BYTES = 3 * 1024 * 1024; // Keep base64 JSON payload safely within Vercel's 4.5 MB request limit
 
 const SAMPLE_PHISHING_SMS =
   'URGENT: Your bank KYC is suspended today. Verify your account immediately at http://secure-kyc-update-alert.example/login or your debit card will be blocked within 2 hours.';

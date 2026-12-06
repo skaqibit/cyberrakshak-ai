@@ -72,7 +72,7 @@ cyberrakshak-ai/
 | Constraint | Default | Env Variable |
 | --- | --- | --- |
 | Supported Formats | PNG, JPEG, WebP | — |
-| Max Upload Size | 4 MB (`4194304` bytes) | `MAX_IMAGE_UPLOAD_BYTES` |
+| Max Upload Size | 3 MB (`3145728` bytes, base64-safe under Vercel's 4.5 MB limit) | `MAX_IMAGE_UPLOAD_BYTES` |
 | Max Side Dimension | 4096 px | `IMAGE_MAX_DIMENSION` |
 | Max Total Pixels | 16,777,216 px (16 MP) | `IMAGE_MAX_PIXELS` |
 | Max Concurrent Analyses | 4 | `ANALYSIS_MAX_CONCURRENCY` |
@@ -119,6 +119,32 @@ cyberrakshak-ai/
    - `npm run build` — production compile (`shared`, `server`, `client`)
    - `npm test` — non-watch Vitest suites across `shared`, `server`, and `client`
    - `npm audit` — dependency vulnerability audit
+
+---
+
+## Deployment (Vercel Express API, Vercel Frontend & GitHub Pages)
+
+1. **Vercel Express Backend (`@cyberrakshak/server`)**
+   - **Root Directory**: `server`
+   - **Framework Preset**: `Express`
+   - **Install Command**: `cd .. && npm ci`
+   - **Build Command**: `cd .. && npm run build --workspace=@cyberrakshak/shared`
+   - **Output Directory**: Default
+   - **Environment Variables**:
+     - `GEMINI_API_KEY` (server-side only; never exposed to clients)
+     - `CORS_ORIGIN` (comma-separated frontend origins, e.g. `https://your-frontend.vercel.app,https://skaqibit.github.io`)
+     - Optional `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`)
+2. **Vercel React Frontend (`@cyberrakshak/client`)**
+   - **Root Directory**: `client`
+   - **Framework Preset**: `Vite`
+   - **Install Command**: `cd .. && npm ci`
+   - **Build Command**: `cd .. && npm run build --workspace=@cyberrakshak/shared && npm run build --workspace=@cyberrakshak/client`
+   - **Output Directory**: `dist`
+   - **Environment Variables**: `VITE_API_BASE_URL` (deployed Vercel Express backend URL, e.g. `https://your-api.vercel.app`)
+3. **GitHub Pages Frontend via GitHub Actions (`.github/workflows/deploy-pages.yml`)**
+   - Deploys `client/dist` directly from the `main` branch via `actions/upload-pages-artifact` and `actions/deploy-pages` (no `gh-pages` branch is created).
+   - Enable **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+   - Add repository variable `VITE_API_BASE_URL` under **Settings → Secrets and variables → Actions → Variables** pointing to the deployed Vercel Express backend URL, and add `https://skaqibit.github.io` to `CORS_ORIGIN` on the backend.
 
 ---
 

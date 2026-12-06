@@ -33,7 +33,7 @@ import {
 export type GeminiClientLike = Pick<GoogleGenAI, 'models'>;
 
 const DEFAULT_LEGACY_IMAGE_LIMITS = {
-  maxUploadBytes: 4 * 1024 * 1024,
+  maxUploadBytes: 3 * 1024 * 1024,
   maxDimension: 4096,
   maxPixels: 16_777_216,
 };
