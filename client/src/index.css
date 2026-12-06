@@ -1,0 +1,30 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-navy-950: #050a18;
+  --color-navy-900: #081126;
+  --color-navy-800: #0e1a36;
+  --color-navy-700: #16264a;
+  --color-cyan-glow: #22d3ee;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scroll-behavior: smooth;
+  }
+
+  :focus-visible {
+    outline: 2px solid #22d3ee;
+    outline-offset: 2px;
+  }
+}
+
+.cyber-grid-bg {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.12), transparent 40%),
+    radial-gradient(circle at 82% 18%, rgba(14, 165, 233, 0.08), transparent 36%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: auto, auto, 48px 48px, 48px 48px;
+}
