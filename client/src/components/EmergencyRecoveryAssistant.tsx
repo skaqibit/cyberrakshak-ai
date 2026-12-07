@@ -18,6 +18,7 @@ import {
 } from '@cyberrakshak/shared';
 import { useLanguage } from '../context/languageStore';
 import { fetchRecoveryGuidance } from '../services/api';
+import { resolveRovingIndex } from '../utils/keyboardNavigation';
 import { RecoveryActionsList } from './RecoveryActionsList';
 
 const SITUATION_STYLE_META: Record<
@@ -85,19 +86,20 @@ export function EmergencyRecoveryAssistant() {
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
+    let active = true;
     const situation = selectedSituation;
     const activeKey = targetKey;
 
-    fetchRecoveryGuidance(situation, language)
+    fetchRecoveryGuidance(situation, language, controller.signal)
       .then((response) => {
-        if (!cancelled) {
+        if (active && !controller.signal.aborted) {
           setResolvedError(null);
           setResolvedResult({ key: activeKey, guidance: response });
         }
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
+        if (active && !controller.signal.aborted) {
           setResolvedResult(null);
           setResolvedError({
             key: activeKey,
@@ -108,7 +110,8 @@ export function EmergencyRecoveryAssistant() {
       });
 
     return () => {
-      cancelled = true;
+      active = false;
+      controller.abort();
     };
   }, [selectedSituation, language, refreshNonce, targetKey, t.recovery.defaultFetchError]);
 
@@ -125,19 +128,12 @@ export function EmergencyRecoveryAssistant() {
     event: KeyboardEvent<HTMLButtonElement>,
     currentIndex: number
   ): void {
-    const total = localizedSituations.length;
-    let nextIndex: number | null = null;
-
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-      nextIndex = (currentIndex + 1) % total;
-    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-      nextIndex = (currentIndex - 1 + total) % total;
-    } else if (event.key === 'Home') {
-      nextIndex = 0;
-    } else if (event.key === 'End') {
-      nextIndex = total - 1;
-    }
-
+    const nextIndex = resolveRovingIndex(
+      event.key,
+      currentIndex,
+      localizedSituations.length,
+      { allowVertical: true }
+    );
     if (nextIndex === null) {
       return;
     }

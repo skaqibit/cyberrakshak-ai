@@ -8,7 +8,7 @@ import {
   Loader2,
   RefreshCw,
 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { GeminiVerificationResponse } from '@cyberrakshak/shared';
 import { useLanguage } from '../context/languageStore';
 import type { UseHealthCheckResult } from '../hooks/useHealthCheck';
@@ -39,6 +39,16 @@ export function SystemStatusPanel({ health }: SystemStatusPanelProps) {
     useState<ScopedVerifyError | null>(null);
 
   const panelBodyId = useId();
+  const verifyRequestIdRef = useRef(0);
+  const verifyAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      verifyRequestIdRef.current += 1;
+      verifyAbortRef.current?.abort();
+      verifyAbortRef.current = null;
+    };
+  }, []);
 
   const activeHealthTimestamp =
     state === 'connected' && data ? data.timestamp : null;
@@ -56,6 +66,10 @@ export function SystemStatusPanel({ health }: SystemStatusPanelProps) {
       : null;
 
   function handleRefresh(): void {
+    verifyRequestIdRef.current += 1;
+    verifyAbortRef.current?.abort();
+    verifyAbortRef.current = null;
+    setVerifying(false);
     setScopedVerification(null);
     setScopedVerifyError(null);
     refresh();
@@ -65,13 +79,25 @@ export function SystemStatusPanel({ health }: SystemStatusPanelProps) {
     if (!activeHealthTimestamp) {
       return;
     }
+
+    verifyAbortRef.current?.abort();
+    const controller = new AbortController();
+    verifyAbortRef.current = controller;
+    const requestId = ++verifyRequestIdRef.current;
     const targetTimestamp = activeHealthTimestamp;
+
     setVerifying(true);
     setScopedVerifyError(null);
     try {
-      const result = await verifyGeminiConnection();
+      const result = await verifyGeminiConnection(controller.signal);
+      if (controller.signal.aborted || verifyRequestIdRef.current !== requestId) {
+        return;
+      }
       setScopedVerification({ healthTimestamp: targetTimestamp, result });
     } catch (err: unknown) {
+      if (controller.signal.aborted || verifyRequestIdRef.current !== requestId) {
+        return;
+      }
       setScopedVerification(null);
       setScopedVerifyError({
         healthTimestamp: targetTimestamp,
@@ -81,7 +107,10 @@ export function SystemStatusPanel({ health }: SystemStatusPanelProps) {
             : t.diagnostics.verifyErrorFallback,
       });
     } finally {
-      setVerifying(false);
+      if (verifyRequestIdRef.current === requestId) {
+        verifyAbortRef.current = null;
+        setVerifying(false);
+      }
     }
   }
 
@@ -205,7 +234,10 @@ export function SystemStatusPanel({ health }: SystemStatusPanelProps) {
             )}
 
             {state === 'error' && (
-              <div className="flex items-start gap-3 rounded-xl border border-amber-400/35 bg-amber-950/35 px-4 py-3 text-sm text-amber-100">
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-xl border border-amber-400/35 bg-amber-950/35 px-4 py-3 text-sm text-amber-100"
+              >
                 <AlertTriangle
                   className="mt-0.5 h-4 w-4 shrink-0 text-amber-300"
                   aria-hidden="true"
@@ -269,7 +301,10 @@ export function SystemStatusPanel({ health }: SystemStatusPanelProps) {
             )}
 
             {verifyError && (
-              <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-950/35 px-4 py-3 text-xs text-rose-100">
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-950/35 px-4 py-3 text-xs text-rose-100"
+              >
                 <AlertTriangle
                   className="mt-0.5 h-4 w-4 shrink-0"
                   aria-hidden="true"

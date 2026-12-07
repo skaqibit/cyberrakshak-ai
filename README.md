@@ -60,11 +60,12 @@ cyberrakshak-ai/
 ├── .github/workflows/       # deploy-pages.yml (GitHub Actions Pages build from main, no gh-pages branch)
 ├── client/                  # @cyberrakshak/client — React 19 + TypeScript + Vite + Tailwind CSS v4
 │   └── src/
-│       ├── components/      # Header, ThreatWorkbench, UnifiedThreatReportCard, EmergencyRecoveryAssistant, RecoveryActionsList, SystemStatusPanel
+│       ├── components/      # Header, ThreatWorkbench, UnifiedThreatReportCard (+ report/ subcomponents), EmergencyRecoveryAssistant, RecoveryActionsList, SystemStatusPanel
 │       ├── context/         # LanguageContext & languageStore (EN / HI / BN state + <html lang> sync)
-│       ├── hooks/           # Live /api/health polling hook with Zod validation
-│       ├── i18n/            # English, Hindi, and Bengali UI translation dictionary
-│       └── services/api.ts  # Backend REST client targeting VITE_API_BASE_URL (zero AI keys in browser)
+│       ├── hooks/           # Live /api/health polling hook with AbortController & Zod validation
+│       ├── i18n/            # Modular EN / HI / BN UI dictionaries (types.ts, en.ts, hi.ts, bn.ts) re-exported via translations.ts
+│       ├── services/api.ts  # Backend REST client targeting VITE_API_BASE_URL (zero AI keys in browser)
+│       └── utils/           # Shared keyboard roving-focus helper (keyboardNavigation.ts)
 ├── server/                  # @cyberrakshak/server — Node.js + Express 5 + TypeScript (Vercel Express entrypoint: src/app.ts)
 │   └── src/
 │       ├── app.ts           # Express app factory (createApp), Helmet CSP/CORP, CORS, rate limiters & Vercel default export
@@ -134,7 +135,7 @@ cyberrakshak-ai/
    - `npm run typecheck` — strict TypeScript check across `shared`, `server`, and `client`
    - `npm run lint` — ESLint v10 flat config check
    - `npm run build` — production compile (`shared`, `server`, `client`)
-   - `npm test` — non-watch Vitest suites across `shared`, `server`, and `client`
+   - `npm test` — non-watch Vitest suites across `shared`, `server`, and `client` (`93` tests across `15` test files: `7` shared, `65` server, `21` client; all Gemini calls are mocked so no live API quota is consumed)
    - `npm audit` — dependency vulnerability audit
 
 ---
@@ -170,7 +171,7 @@ cyberrakshak-ai/
 - `GET /api/health` — liveness and server configuration readiness (succeeds with HTTP `200` even when `GEMINI_API_KEY` is unset)
 - `GET /api/analyze/verify` — live server-side Gemini connection verification
 - `POST /api/analyze` — backward-compatible single-channel endpoint (`channel: "text" | "url" | "screenshot"`)
-- `POST /api/analyze/multimodal` — unified endpoint accepting `{ mode?, text?, url?, screenshot?, userContext: { situation, language, notes? } }` and returning `UnifiedThreatReport`
+- `POST /api/analyze/multimodal` — unified endpoint accepting `{ mode?, text?, url?, screenshot?, userContext: { situation, language, notes? } }` and returning `UnifiedThreatReport` (preserving compatibility fields `suspiciousIndicators`, `verifiedFacts`, and optional `requestId`; `url` allows raw/dangerous schemes for static triage)
 - `POST /api/analyze/recovery` — standalone deterministic emergency recovery endpoint accepting `{ situation, language? }` and returning prioritized localized actions without requiring evidence uploads
 
 ---

@@ -284,6 +284,19 @@ describe('CyberRakshak API integration', () => {
     expect(response.body.error.code).toBe('INVALID_JSON');
   });
 
+  it('returns 413 PAYLOAD_TOO_LARGE when a general route receives an oversized JSON body', async () => {
+    const env = loadEnv({ NODE_ENV: 'test' });
+    const app = createApp(env);
+
+    const response = await request(app)
+      .post('/api/health')
+      .set('Content-Type', 'application/json')
+      .send({ pad: 'a'.repeat(120 * 1024) });
+
+    expect(response.status).toBe(413);
+    expect(response.body.error.code).toBe('PAYLOAD_TOO_LARGE');
+  });
+
   it('normalizes comma-separated CORS_ORIGIN entries for Vercel and GitHub Pages frontends', async () => {
     const env = loadEnv({
       NODE_ENV: 'production',

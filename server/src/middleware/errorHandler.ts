@@ -127,14 +127,18 @@ export function errorHandler(
     statusCode = 413;
     code = 'PAYLOAD_TOO_LARGE';
     message = 'Request payload exceeds the maximum allowed upload size.';
-  } else if (process.env.NODE_ENV !== 'production' && err instanceof Error) {
-    const sanitizedMessage = err.message.replace(
-      /(AIza[0-9A-Za-z_-]{10,}|key=[^\s&]+)/gi,
-      '[REDACTED]'
-    );
-    console.error(
-      `[cyberrakshak-api] Unhandled error (${err.name}): ${sanitizedMessage}`
-    );
+  } else if (err instanceof Error) {
+    if (process.env.NODE_ENV !== 'production') {
+      const sanitizedMessage = err.message.replace(
+        /(AIza[0-9A-Za-z_-]{10,}|key=[^\s&]+)/gi,
+        '[REDACTED]'
+      );
+      console.error(
+        `[cyberrakshak-api] Unhandled error (${err.name}): ${sanitizedMessage}`
+      );
+    } else {
+      console.error(`[cyberrakshak-api] Unhandled error (${err.name})`);
+    }
   } else {
     console.error('[cyberrakshak-api] Unhandled non-error failure');
   }

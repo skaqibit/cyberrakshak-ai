@@ -8,7 +8,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useId } from 'react';
-import { UI_LANGUAGES, type UiLanguage } from '@cyberrakshak/shared';
+import { UI_LANGUAGES, UiLanguageSchema } from '@cyberrakshak/shared';
 import { useLanguage } from '../context/languageStore';
 import type { HealthConnectionState } from '../hooks/useHealthCheck';
 
@@ -76,9 +76,13 @@ export function Header({ connectionState }: HeaderProps) {
             </label>
             <select
               id={languageSelectId}
-              aria-label={t.header.languageLabel}
               value={language}
-              onChange={(e) => setLanguage(e.target.value as UiLanguage)}
+              onChange={(e) => {
+                const parsed = UiLanguageSchema.safeParse(e.target.value);
+                if (parsed.success) {
+                  setLanguage(parsed.data);
+                }
+              }}
               className="cursor-pointer bg-transparent pr-1 text-xs font-medium text-slate-100 focus:outline-none"
             >
               {UI_LANGUAGES.map((item) => (

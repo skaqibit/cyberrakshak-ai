@@ -629,4 +629,393 @@ describe('App (Phase 3 Multimodal Workbench)', () => {
       ).toBeInTheDocument();
     });
   });
+
+  it('validates screenshot size limits, supports drag-and-drop uploads, and renders image analysis reports safely', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:drop-preview');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/health')) {
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            service: 'cyberrakshak-api',
+            version: '0.1.0',
+            environment: 'test',
+            timestamp: new Date().toISOString(),
+            uptimeSeconds: 2.0,
+            checks: { api: 'up', geminiConfigured: true },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.endsWith('/api/analyze/multimodal')) {
+        return new Response(
+          JSON.stringify({
+            analysisId: 'report-img-1',
+            analyzedAt: new Date().toISOString(),
+            model: 'gemini-3.5-flash-lite',
+            analysisStatus: 'complete',
+            analysisSource: 'gemini_multimodal',
+            riskLevel: 'high',
+            scamCategory: 'payment_fraud',
+            headline: 'Fake UPI reward screenshot detected.',
+            summary: 'Screenshot asks the user to scan a QR code to receive money.',
+            inputTypes: ['screenshot'],
+            verifiedFacts: [
+              {
+                id: 'fact-img',
+                source: 'image_inspector',
+                statement: 'Validated image/jpeg screenshot (640x480 px, 12 KB) in memory.',
+              },
+            ],
+            suspiciousIndicators: ['QR payment demand'],
+            evidence: [
+              {
+                id: 'ev-shot-1',
+                origin: 'screenshot',
+                sourceType: 'ai_model_observation',
+                aiExtracted: true,
+                title: 'Payment QR code request',
+                detail: 'Visible prompt instructs scanning a QR to claim cashback.',
+                severity: 'high',
+                aiExtractedDisclaimer: 'AI-extracted from screenshot; verify manually.',
+              },
+            ],
+            imageFindings: {
+              available: true,
+              aiExtracted: true,
+              mimeType: 'image/jpeg',
+              width: 640,
+              height: 480,
+              sizeBytes: 12_288,
+              metadataStripped: true,
+              visibleContentSummary: 'Chat claiming ₹5,000 cashback via QR scan.',
+              suspiciousRequests: ['Scan attached QR and enter UPI PIN'],
+              visibleUrls: ['https://cashback-claim.example.invalid/qr'],
+              paymentDemands: ['UPI collect request for ₹5,000'],
+              unreadableOrMissing: ['Sender phone number is cropped'],
+            },
+            recommendedActions: [
+              {
+                priority: 'immediate',
+                category: 'containment',
+                source: 'deterministic_recovery_engine',
+                action: 'Do not scan the QR code or enter your UPI PIN.',
+                rationale: 'Entering a UPI PIN authorizes outgoing payments.',
+              },
+            ],
+            urgency: 'high',
+            uncertaintyNotes: ['Sender phone number is cropped'],
+            limitations: ['Screenshot findings are AI-extracted.'],
+            userContext: { situation: 'received_only', language: 'en' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('tab', { name: /screenshot/i }));
+    const fileInput = screen.getByLabelText(/upload screenshot image/i);
+
+    // Reject oversized (>3 MB) PNG upload
+    const oversizedFile = new File(
+      [new Uint8Array(3 * 1024 * 1024 + 1)],
+      'huge.png',
+      { type: 'image/png' }
+    );
+    fireEvent.change(fileInput, { target: { files: [oversizedFile] } });
+    expect(
+      screen.getByText(/screenshot must be non-empty and 3 mb or smaller/i)
+    ).toBeInTheDocument();
+
+    // Reject zero-byte JPEG upload
+    const emptyFile = new File([], 'empty.jpg', { type: 'image/jpeg' });
+    fireEvent.change(fileInput, { target: { files: [emptyFile] } });
+    expect(
+      screen.getByText(/screenshot must be non-empty and 3 mb or smaller/i)
+    ).toBeInTheDocument();
+
+    // Accept valid JPEG via drag-and-drop
+    const dropLabel = screen.getByText(/drag & drop a screenshot here/i).closest('label');
+    expect(dropLabel).not.toBeNull();
+    const validJpeg = new File(['valid-jpeg-bytes'], 'scam-chat.jpg', {
+      type: 'image/jpeg',
+    });
+    fireEvent.dragOver(dropLabel!);
+    expect(screen.getByText(/drop screenshot to attach/i)).toBeInTheDocument();
+    fireEvent.drop(dropLabel!, { dataTransfer: { files: [validJpeg] } });
+
+    await waitFor(() => {
+      expect(screen.getByText('scam-chat.jpg')).toBeInTheDocument();
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /analyze with cyberrakshak ai/i })
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Fake UPI reward screenshot detected.')
+      ).toBeInTheDocument();
+    });
+
+    expect(
+      screen.getByText('Chat claiming ₹5,000 cashback via QR scan.')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Scan attached QR and enter UPI PIN')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('UPI collect request for ₹5,000')
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText('Sender phone number is cropped').length
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByText('AI-extracted from screenshot; verify manually.')
+    ).toBeInTheDocument();
+
+    const visibleUrlNode = screen.getByText(
+      'https://cashback-claim.example.invalid/qr'
+    );
+    expect(visibleUrlNode.closest('a')).toBeNull();
+  });
+
+  it('renders partial fallback image notice, emergency collapse/error states, and full keyboard navigation', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/health')) {
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            service: 'cyberrakshak-api',
+            version: '0.1.0',
+            environment: 'test',
+            timestamp: new Date().toISOString(),
+            uptimeSeconds: 1.0,
+            checks: { api: 'up', geminiConfigured: false },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.endsWith('/api/analyze/recovery')) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 'RATE_LIMITED',
+              message: 'Too many requests. Please wait before retrying.',
+              statusCode: 429,
+            },
+          }),
+          { status: 429, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.endsWith('/api/analyze/multimodal')) {
+        return new Response(
+          JSON.stringify({
+            analysisId: 'report-img-fallback',
+            analyzedAt: new Date().toISOString(),
+            model: 'local-rules-only',
+            analysisStatus: 'partial',
+            analysisSource: 'local_rules_fallback',
+            riskLevel: 'high',
+            scamCategory: 'phishing',
+            headline: 'Offline rules detected high-risk indicators.',
+            summary: 'Gemini unavailable; local checks applied to text.',
+            inputTypes: ['text', 'screenshot'],
+            verifiedFacts: [],
+            suspiciousIndicators: ['Urgency pressure'],
+            evidence: [
+              {
+                id: 'ev-local-1',
+                origin: 'local_rule',
+                sourceType: 'deterministic_rule',
+                aiExtracted: false,
+                title: 'Urgency pressure',
+                detail: 'Detected deadline language.',
+                severity: 'high',
+              },
+            ],
+            imageFindings: {
+              available: false,
+              aiExtracted: true,
+              mimeType: 'image/png',
+              width: 100,
+              height: 100,
+              sizeBytes: 2048,
+              metadataStripped: true,
+              suspiciousRequests: [],
+              visibleUrls: [],
+              paymentDemands: [],
+              unreadableOrMissing: ['AI vision unavailable'],
+              notes: 'Uploaded screenshot passed security validation, but AI visual extraction did not run.',
+            },
+            recommendedActions: [
+              {
+                priority: 'urgent',
+                category: 'containment',
+                source: 'deterministic_recovery_engine',
+                action: 'Do not reply or share OTPs.',
+                rationale: 'Protects account access.',
+              },
+            ],
+            urgency: 'high',
+            uncertaintyNotes: [],
+            limitations: ['Partial analysis fallback active.'],
+            userContext: { situation: 'received_only', language: 'en' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    render(<App />);
+
+    // Full tablist keyboard wrap-around (ArrowLeft from first -> last, Home -> first)
+    const combinedTab = screen.getByRole('tab', { name: /combined \(all\)/i });
+    combinedTab.focus();
+    fireEvent.keyDown(combinedTab, { key: 'ArrowLeft' });
+    const urlTab = screen.getByRole('tab', { name: /url \/ link/i });
+    expect(urlTab).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(urlTab);
+
+    fireEvent.keyDown(urlTab, { key: 'Home' });
+    expect(combinedTab).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(combinedTab);
+
+    // Submit text to inspect partial imageFindings.available === false rendering
+    fireEvent.click(
+      screen.getByRole('button', { name: /load sample phishing sms/i })
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /analyze with cyberrakshak ai/i })
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText(/uploaded screenshot passed security validation/i)
+      ).toBeInTheDocument();
+    });
+
+    // Emergency recovery keyboard navigation (ArrowDown / ArrowLeft / Home) + API error fallback tip + collapse toggle
+    const receivedRadio = screen.getByRole('radio', {
+      name: /only received suspicious content/i,
+    });
+    receivedRadio.focus();
+    fireEvent.keyDown(receivedRadio, { key: 'ArrowDown' });
+    const clickedRadio = screen.getByRole('radio', {
+      name: /clicked a suspicious link/i,
+    });
+    expect(clickedRadio).toHaveAttribute('aria-checked', 'true');
+    expect(document.activeElement).toBe(clickedRadio);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/too many requests\. please wait before retrying\./i)
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText(/1930/i)).toBeInTheDocument();
+
+    fireEvent.keyDown(clickedRadio, { key: 'ArrowLeft' });
+    expect(receivedRadio).toHaveAttribute('aria-checked', 'true');
+
+    const collapseBtn = screen.getByRole('button', { name: /collapse/i });
+    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(collapseBtn);
+    expect(
+      screen.getByRole('button', { name: /expand/i })
+    ).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+  });
+
+  it('associates screenshot hints via aria-describedby, keeps combined fields optional, and marks diagnostic errors as alerts', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/health')) {
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            service: 'cyberrakshak-api',
+            version: '0.1.0',
+            environment: 'test',
+            timestamp: new Date().toISOString(),
+            uptimeSeconds: 1.5,
+            checks: { api: 'up', geminiConfigured: true },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.endsWith('/api/analyze/verify')) {
+        return new Response('Upstream error', { status: 502 });
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    render(<App />);
+
+    // Header language select retains accessible name via <label htmlFor> without redundant aria-label
+    const headerSelect = screen.getByLabelText(
+      /interface and explanation language/i
+    );
+    expect(headerSelect).not.toHaveAttribute('aria-label');
+
+    // Screenshot input links format & size hints via aria-describedby
+    const fileInput = screen.getByLabelText(/upload screenshot image/i);
+    const describedByIds = (
+      fileInput.getAttribute('aria-describedby') ?? ''
+    ).split(/\s+/);
+    expect(describedByIds.length).toBeGreaterThanOrEqual(2);
+    const describedText = describedByIds
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ');
+    expect(describedText).toContain('PNG');
+    expect(describedText).toContain('Max 3 MB');
+    expect(describedText).toMatch(/supports whatsapp, sms/i);
+
+    // Empty combined submission gives accessible validation feedback without marking optional fields required
+    const textArea = screen.getByLabelText(/suspicious sms, whatsapp/i);
+    const urlField = screen.getByLabelText(/suspicious url/i);
+    expect(textArea).not.toBeRequired();
+    expect(urlField).not.toBeRequired();
+    expect(fileInput).not.toBeRequired();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /analyze with cyberrakshak ai/i })
+    );
+
+    const alertEl = screen.getByRole('alert');
+    expect(alertEl).toHaveTextContent(/provide at least one input/i);
+    expect(document.activeElement).toBe(alertEl);
+    expect(textArea).toHaveAttribute('aria-invalid', 'false');
+    expect(urlField).toHaveAttribute('aria-invalid', 'false');
+    expect(fileInput).toHaveAttribute('aria-invalid', 'false');
+    expect(textArea.closest('form')).toHaveAttribute(
+      'aria-describedby',
+      alertEl.id
+    );
+
+    // Diagnostic verify error exposes role="alert"
+    await waitFor(() => {
+      expect(screen.getByText('API Online')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /show diagnostics/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /test gemini connection/i })
+    );
+    await waitFor(() => {
+      const diagAlerts = screen.getAllByRole('alert');
+      expect(
+        diagAlerts.some((node) =>
+          /gemini verification failed \(http 502\)/i.test(
+            node.textContent ?? ''
+          )
+        )
+      ).toBe(true);
+    });
+  });
 });

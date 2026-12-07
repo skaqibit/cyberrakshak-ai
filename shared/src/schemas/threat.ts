@@ -286,6 +286,11 @@ export type MultimodalScreenshotInput = z.infer<
   typeof MultimodalScreenshotInputSchema
 >;
 
+/**
+ * Unified Phase 3 multimodal request contract.
+ * `url` intentionally permits non-HTTP or malformed strings (unlike AnalyzeUrlRequestSchema)
+ * so the backend can statically flag dangerous schemes (e.g., javascript:) or return localized syntax errors.
+ */
 export const MultimodalAnalysisRequestSchema = z
   .object({
     mode: AnalysisModeSchema.optional(),
@@ -513,6 +518,13 @@ export const VerifiedFactSchema = z.object({
 });
 export type VerifiedFact = z.infer<typeof VerifiedFactSchema>;
 
+/**
+ * Unified Phase 3 threat assessment payload returned by POST /api/analyze/multimodal.
+ * Compatibility-sensitive fields:
+ * - `suspiciousIndicators` is preserved alongside structured `evidence` items for API consumers.
+ * - `verifiedFacts` defaults to `[]` for backward-compatible parsing of older test fixtures.
+ * - `requestId` is an optional correlation identifier propagated from X-Request-Id.
+ */
 export const UnifiedThreatReportSchema = z.object({
   analysisId: z.string().min(1),
   analyzedAt: z.iso.datetime(),

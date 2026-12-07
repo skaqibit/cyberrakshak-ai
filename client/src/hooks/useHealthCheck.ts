@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  HealthCheckResponseSchema,
-  type HealthCheckResponse,
-} from '@cyberrakshak/shared';
-import { buildApiUrl } from '../services/api';
+import type { HealthCheckResponse } from '@cyberrakshak/shared';
+import { fetchHealthStatus } from '../services/api';
 
 export type HealthConnectionState = 'loading' | 'connected' | 'error';
 
@@ -14,6 +11,9 @@ export interface UseHealthCheckResult {
   refresh: () => void;
 }
 
+/**
+ * Checks `/api/health` on mount and on manual re-checks, aborting stale requests cleanly.
+ */
 export function useHealthCheck(): UseHealthCheckResult {
   const [state, setState] = useState<HealthConnectionState>('loading');
   const [data, setData] = useState<HealthCheckResponse | null>(null);
@@ -33,24 +33,9 @@ export function useHealthCheck(): UseHealthCheckResult {
       setErrorMessage(null);
 
       try {
-        const response = await fetch(buildApiUrl('/api/health'), {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          throw new Error(`API responded with HTTP ${response.status}`);
-        }
-
-        const rawJson: unknown = await response.json();
-        const parsed = HealthCheckResponseSchema.safeParse(rawJson);
-        if (!parsed.success) {
-          throw new Error('Unexpected health-check response schema.');
-        }
-
-        if (active) {
-          setData(parsed.data);
+        const healthData = await fetchHealthStatus(controller.signal);
+        if (active && !controller.signal.aborted) {
+          setData(healthData);
           setState('connected');
         }
       } catch (err: unknown) {

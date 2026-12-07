@@ -25,18 +25,21 @@ import {
   type KeyboardEvent,
 } from 'react';
 import {
+  AllowedScreenshotMimeTypeSchema,
   UI_LANGUAGES,
+  UiLanguageSchema,
+  UserExposureSituationSchema,
   getLocalizedThreatChannels,
   getLocalizedUserSituations,
   type AllowedScreenshotMimeType,
   type AnalysisMode,
   type MultimodalAnalysisRequest,
-  type UiLanguage,
   type UnifiedThreatReport,
   type UserExposureSituation,
 } from '@cyberrakshak/shared';
 import { useLanguage } from '../context/languageStore';
 import { submitMultimodalAnalysis } from '../services/api';
+import { resolveRovingIndex } from '../utils/keyboardNavigation';
 import { UnifiedThreatReportCard } from './UnifiedThreatReportCard';
 
 const CHANNEL_ICONS: Record<AnalysisMode, LucideIcon> = {
@@ -45,12 +48,6 @@ const CHANNEL_ICONS: Record<AnalysisMode, LucideIcon> = {
   screenshot: ImageIcon,
   url: Link2,
 };
-
-const ALLOWED_IMAGE_TYPES: readonly AllowedScreenshotMimeType[] = [
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-];
 
 const MAX_FILE_BYTES = 3 * 1024 * 1024; // Keep base64 JSON payload safely within Vercel's 4.5 MB request limit
 
@@ -103,11 +100,17 @@ export function ThreatWorkbench() {
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [validationScope, setValidationScope] = useState<
+    'text' | 'url' | 'screenshot' | 'combined' | null
+  >(null);
+  const [validationFocusNonce, setValidationFocusNonce] = useState(0);
   const [report, setReport] = useState<UnifiedThreatReport | null>(null);
 
   const fileInputId = useId();
   const messageInputId = useId();
   const urlInputId = useId();
+  const screenshotHintsId = useId();
+  const screenshotFormatsHintId = useId();
   const situationSelectId = useId();
   const situationHelpId = useId();
   const languageSelectId = useId();
@@ -116,6 +119,7 @@ export function ThreatWorkbench() {
   const tabIdPrefix = useId();
   const panelId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const errorAlertRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Record<AnalysisMode, HTMLButtonElement | null>>({
     combined: null,
     text: null,
@@ -123,13 +127,23 @@ export function ThreatWorkbench() {
     url: null,
   });
   const activeObjectUrlRef = useRef<string | null>(null);
+  const submitAbortRef = useRef<AbortController | null>(null);
+  const submitRequestIdRef = useRef(0);
+  const fileReadIdRef = useRef(0);
+  const mountedRef = useRef(true);
 
   const localizedChannels = getLocalizedThreatChannels(language);
   const localizedSituations = getLocalizedUserSituations(language);
 
-  // Revoke any active object URL cleanly on unmount
+  // Revoke active object URLs and abort any in-flight scan request on unmount
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      submitRequestIdRef.current += 1;
+      fileReadIdRef.current += 1;
+      submitAbortRef.current?.abort();
+      submitAbortRef.current = null;
       if (activeObjectUrlRef.current) {
         URL.revokeObjectURL(activeObjectUrlRef.current);
         activeObjectUrlRef.current = null;
@@ -137,7 +151,15 @@ export function ThreatWorkbench() {
     };
   }, []);
 
+  // Move focus to the validation alert when client-side submit validation fails
+  useEffect(() => {
+    if (validationFocusNonce > 0 && errorMessage) {
+      errorAlertRef.current?.focus();
+    }
+  }, [validationFocusNonce, errorMessage]);
+
   function clearScreenshot(): void {
+    fileReadIdRef.current += 1;
     if (activeObjectUrlRef.current) {
       URL.revokeObjectURL(activeObjectUrlRef.current);
       activeObjectUrlRef.current = null;
@@ -151,25 +173,18 @@ export function ThreatWorkbench() {
   function handleModeSelect(mode: AnalysisMode): void {
     setActiveMode(mode);
     setErrorMessage(null);
+    setValidationScope(null);
   }
 
   function handleTabKeyDown(
     event: KeyboardEvent<HTMLButtonElement>,
     currentIndex: number
   ): void {
-    const total = localizedChannels.length;
-    let nextIndex: number | null = null;
-
-    if (event.key === 'ArrowRight') {
-      nextIndex = (currentIndex + 1) % total;
-    } else if (event.key === 'ArrowLeft') {
-      nextIndex = (currentIndex - 1 + total) % total;
-    } else if (event.key === 'Home') {
-      nextIndex = 0;
-    } else if (event.key === 'End') {
-      nextIndex = total - 1;
-    }
-
+    const nextIndex = resolveRovingIndex(
+      event.key,
+      currentIndex,
+      localizedChannels.length
+    );
     if (nextIndex === null) {
       return;
     }
@@ -185,20 +200,29 @@ export function ThreatWorkbench() {
   }
 
   function handleClearAll(): void {
+    submitRequestIdRef.current += 1;
+    submitAbortRef.current?.abort();
+    submitAbortRef.current = null;
+    setSubmitting(false);
     setMessageText('');
     setUrlInput('');
     setContextNotes('');
     setSituation('received_only');
     setErrorMessage(null);
+    setValidationScope(null);
     setReport(null);
     clearScreenshot();
   }
 
   async function processSelectedFile(file: File): Promise<void> {
     setErrorMessage(null);
+    setValidationScope(null);
+    const readId = ++fileReadIdRef.current;
 
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type as AllowedScreenshotMimeType)) {
+    const parsedMime = AllowedScreenshotMimeTypeSchema.safeParse(file.type);
+    if (!parsedMime.success) {
       setErrorMessage(t.workbench.errors.unsupportedFileType);
+      setValidationScope('screenshot');
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -207,6 +231,7 @@ export function ThreatWorkbench() {
 
     if (file.size === 0 || file.size > MAX_FILE_BYTES) {
       setErrorMessage(t.workbench.errors.invalidFileSize);
+      setValidationScope('screenshot');
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -215,6 +240,10 @@ export function ThreatWorkbench() {
 
     try {
       const base64 = await readFileAsBase64(file);
+      if (!mountedRef.current || fileReadIdRef.current !== readId) {
+        return;
+      }
+
       const nextObjectUrl = URL.createObjectURL(file);
       if (activeObjectUrlRef.current) {
         URL.revokeObjectURL(activeObjectUrlRef.current);
@@ -223,15 +252,19 @@ export function ThreatWorkbench() {
 
       setScreenshotFile({
         name: file.name,
-        mimeType: file.type as AllowedScreenshotMimeType,
+        mimeType: parsedMime.data,
         base64,
         objectUrl: nextObjectUrl,
         sizeKb: Math.max(1, Math.round(file.size / 1024)),
       });
     } catch (err: unknown) {
+      if (!mountedRef.current || fileReadIdRef.current !== readId) {
+        return;
+      }
       setErrorMessage(
         err instanceof Error ? err.message : t.workbench.errors.unreadableFile
       );
+      setValidationScope('screenshot');
     }
   }
 
@@ -266,6 +299,7 @@ export function ThreatWorkbench() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setErrorMessage(null);
+    setValidationScope(null);
 
     const includeText = activeMode === 'combined' || activeMode === 'text';
     const includeScreenshot =
@@ -278,18 +312,26 @@ export function ThreatWorkbench() {
 
     if (activeMode === 'text' && !trimmedText) {
       setErrorMessage(t.workbench.errors.missingText);
+      setValidationScope('text');
+      setValidationFocusNonce((prev) => prev + 1);
       return;
     }
     if (activeMode === 'url' && !trimmedUrl) {
       setErrorMessage(t.workbench.errors.missingUrl);
+      setValidationScope('url');
+      setValidationFocusNonce((prev) => prev + 1);
       return;
     }
     if (activeMode === 'screenshot' && !activeScreenshot) {
       setErrorMessage(t.workbench.errors.missingScreenshot);
+      setValidationScope('screenshot');
+      setValidationFocusNonce((prev) => prev + 1);
       return;
     }
     if (!trimmedText && !trimmedUrl && !activeScreenshot) {
       setErrorMessage(t.workbench.errors.missingAnyInput);
+      setValidationScope('combined');
+      setValidationFocusNonce((prev) => prev + 1);
       return;
     }
 
@@ -314,28 +356,45 @@ export function ThreatWorkbench() {
       },
     };
 
+    submitAbortRef.current?.abort();
+    const controller = new AbortController();
+    submitAbortRef.current = controller;
+    const requestId = ++submitRequestIdRef.current;
+
     setSubmitting(true);
     try {
-      const analysis = await submitMultimodalAnalysis(payload);
+      const analysis = await submitMultimodalAnalysis(
+        payload,
+        controller.signal
+      );
+      if (controller.signal.aborted || submitRequestIdRef.current !== requestId) {
+        return;
+      }
       setReport(analysis);
     } catch (err: unknown) {
+      if (controller.signal.aborted || submitRequestIdRef.current !== requestId) {
+        return;
+      }
       setErrorMessage(
         err instanceof Error
           ? err.message
           : t.workbench.errors.analysisFailed
       );
     } finally {
-      setSubmitting(false);
+      if (submitRequestIdRef.current === requestId) {
+        submitAbortRef.current = null;
+        setSubmitting(false);
+      }
     }
   }
 
   const activeDescriptor =
     localizedChannels.find((channel) => channel.id === activeMode) ??
-    localizedChannels[0]!;
+    localizedChannels[0];
 
   const activeSituation =
     localizedSituations.find((item) => item.id === situation) ??
-    localizedSituations[0]!;
+    localizedSituations[0];
 
   const showTextField = activeMode === 'combined' || activeMode === 'text';
   const showScreenshotField =
@@ -347,6 +406,14 @@ export function ThreatWorkbench() {
   const hasScreenshotReady = screenshotFile !== null;
   const readyChannelCount =
     Number(hasTextReady) + Number(hasUrlReady) + Number(hasScreenshotReady);
+
+  const screenshotDescribedBy = [
+    screenshotHintsId,
+    !screenshotFile ? screenshotFormatsHintId : null,
+    errorMessage ? errorAlertId : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <section aria-labelledby="workbench-heading" className="space-y-6">
@@ -373,7 +440,7 @@ export function ThreatWorkbench() {
               )}
             </div>
             <p className="mt-1 text-sm text-slate-400">
-              {activeDescriptor.summary}
+              {activeDescriptor?.summary ?? ''}
             </p>
           </div>
           <button
@@ -468,7 +535,15 @@ export function ThreatWorkbench() {
           aria-labelledby={`${tabIdPrefix}-tab-${activeMode}`}
           className="mt-5"
         >
-          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
+          <form
+            onSubmit={(e) => void handleSubmit(e)}
+            aria-describedby={
+              errorMessage && validationScope === 'combined'
+                ? errorAlertId
+                : undefined
+            }
+            className="space-y-5"
+          >
             {showTextField && (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -568,7 +643,10 @@ export function ThreatWorkbench() {
                     {t.workbench.screenshotLabel}
                     {activeMode === 'combined' && t.workbench.optionalInCombined}
                   </span>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                  <div
+                    id={screenshotHintsId}
+                    className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400"
+                  >
                     <span className="rounded border border-slate-700 bg-navy-950 px-1.5 py-0.5 font-mono text-[10px]">
                       PNG
                     </span>
@@ -587,6 +665,12 @@ export function ThreatWorkbench() {
                   id={fileInputId}
                   type="file"
                   aria-label={t.workbench.uploadAriaLabel}
+                  aria-describedby={screenshotDescribedBy}
+                  aria-invalid={Boolean(
+                    errorMessage &&
+                      validationScope === 'screenshot' &&
+                      !hasScreenshotReady
+                  )}
                   accept="image/png,image/jpeg,image/webp"
                   onChange={(e) => void handleFileChange(e)}
                   className="peer sr-only"
@@ -613,7 +697,10 @@ export function ThreatWorkbench() {
                           ? t.workbench.dropToAttach
                           : t.workbench.dragOrClick}
                       </span>
-                      <span className="block text-xs text-slate-400">
+                      <span
+                        id={screenshotFormatsHintId}
+                        className="block text-xs text-slate-400"
+                      >
                         {t.workbench.screenshotFormatsHint}
                       </span>
                     </div>
@@ -674,9 +761,14 @@ export function ThreatWorkbench() {
                   id={situationSelectId}
                   aria-describedby={situationHelpId}
                   value={situation}
-                  onChange={(e) =>
-                    setSituation(e.target.value as UserExposureSituation)
-                  }
+                  onChange={(e) => {
+                    const parsed = UserExposureSituationSchema.safeParse(
+                      e.target.value
+                    );
+                    if (parsed.success) {
+                      setSituation(parsed.data);
+                    }
+                  }}
                   className="w-full rounded-xl border border-slate-700/90 bg-navy-950/90 px-3 py-2.5 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none"
                 >
                   {localizedSituations.map((item) => (
@@ -689,7 +781,7 @@ export function ThreatWorkbench() {
                   id={situationHelpId}
                   className="text-[11px] leading-snug text-slate-400"
                 >
-                  {activeSituation.description}
+                  {activeSituation?.description ?? ''}
                 </p>
               </div>
 
@@ -703,7 +795,12 @@ export function ThreatWorkbench() {
                 <select
                   id={languageSelectId}
                   value={language}
-                  onChange={(e) => setLanguage(e.target.value as UiLanguage)}
+                  onChange={(e) => {
+                    const parsed = UiLanguageSchema.safeParse(e.target.value);
+                    if (parsed.success) {
+                      setLanguage(parsed.data);
+                    }
+                  }}
                   className="w-full rounded-xl border border-slate-700/90 bg-navy-950/90 px-3 py-2.5 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none"
                 >
                   {UI_LANGUAGES.map((lang) => (
@@ -734,8 +831,10 @@ export function ThreatWorkbench() {
 
             {errorMessage && (
               <div
+                ref={errorAlertRef}
                 id={errorAlertId}
                 role="alert"
+                tabIndex={-1}
                 className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-950/35 px-4 py-3 text-sm text-rose-100"
               >
                 <AlertTriangle
