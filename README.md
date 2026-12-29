@@ -21,7 +21,7 @@ CyberRakshak AI is a Gemini-powered multimodal digital safety assistant that tur
 
 ### Problem Statement
 
-Everyday citizens across India and globally face an escalating wave of digital deception—UPI collect-request traps, fake KYC/bank suspension alerts, impersonated courier/customs notices, and task-scam job offers. Victims frequently encounter mixed-language messages (**English**, **Hindi**, **Bengali**, **Hinglish**, and **Banglish**), struggle to distinguish authentic security alerts from subtle domain/screenshot spoofing, and lose critical time during the **Golden Hour** immediately after clicking a link, sharing credentials/OTPs, or sending money.
+Everyday citizens across India and globally face an escalating wave of digital deception—UPI collect-request traps, fake KYC/bank suspension alerts, impersonated courier/customs notices, and task-scam job offers. Victims frequently encounter mixed-language messages (**English**, **Hindi**, **Bengali** and **Hinglish**), struggle to distinguish authentic security alerts from subtle domain/screenshot spoofing, and lose critical time during the **Golden Hour** immediately after clicking a link, sharing credentials/OTPs, or sending money.
 
 ### Solution
 
